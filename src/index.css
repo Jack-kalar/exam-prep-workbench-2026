@@ -1,0 +1,357 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   OpenMAIC-Inspired Pro Study Workbench Tokens
+   Slate ramp + Brand Violet (#7c3aed / #a78bfa) + Glassmorphic Rail + Grain
+   ========================================================================== */
+:root {
+  --ws-canvas-top: #f8fafc;
+  --ws-canvas-bottom: #f1f5f9;
+  --ws-rail: rgba(255, 255, 255, 0.78);
+  --ws-surface: rgba(255, 255, 255, 0.88);
+  --ws-raised: #ffffff;
+  --ws-ink: #0f172a;
+  --ws-ink-soft: #334155;
+  --ws-ink-mute: #64748b;
+  --ws-ink-faint: #94a3b8;
+  --ws-line: rgba(15, 23, 42, 0.10);
+  --ws-line-soft: rgba(15, 23, 42, 0.06);
+  --ws-tint: rgba(15, 23, 42, 0.045);
+  --ws-accent: #7c3aed;
+  --ws-accent-hover: #6d28d9;
+  --ws-accent-wash: rgba(124, 58, 237, 0.09);
+  --ws-accent-thread: rgba(124, 58, 237, 0.30);
+  --ws-live: #10b981;
+  --ws-warn: #f59e0b;
+  --ws-fail: #f43f5e;
+  --ws-lift:
+    0 1px 1px rgba(15, 23, 42, 0.03),
+    0 4px 10px -3px rgba(15, 23, 42, 0.045),
+    0 14px 28px -12px rgba(15, 23, 42, 0.06);
+  --ws-lift-sm:
+    0 1px 2px rgba(15, 23, 42, 0.035),
+    0 4px 10px -4px rgba(15, 23, 42, 0.045);
+  --ws-lift-focus:
+    0 0 0 1px var(--ws-accent-thread),
+    0 0 0 4px var(--ws-accent-wash),
+    0 10px 24px -8px rgba(124, 58, 237, 0.14);
+  --ws-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)' opacity='0.032'/%3E%3C/svg%3E");
+}
+
+.dark {
+  --ws-canvas-top: #020617;
+  --ws-canvas-bottom: #0f172a;
+  --ws-rail: rgba(15, 23, 42, 0.72);
+  --ws-surface: rgba(15, 23, 42, 0.82);
+  --ws-raised: #1e293b;
+  --ws-ink: #f8fafc;
+  --ws-ink-soft: #cbd5e1;
+  --ws-ink-mute: #94a3b8;
+  --ws-ink-faint: #64748b;
+  --ws-line: rgba(255, 255, 255, 0.11);
+  --ws-line-soft: rgba(255, 255, 255, 0.065);
+  --ws-tint: rgba(255, 255, 255, 0.055);
+  --ws-accent: #a78bfa;
+  --ws-accent-hover: #c4b5fd;
+  --ws-accent-wash: rgba(167, 139, 250, 0.13);
+  --ws-accent-thread: rgba(167, 139, 250, 0.38);
+  --ws-lift:
+    0 1px 2px rgba(0, 0, 0, 0.32),
+    0 6px 14px -4px rgba(0, 0, 0, 0.36),
+    0 18px 34px -14px rgba(0, 0, 0, 0.44);
+  --ws-lift-sm:
+    0 1px 2px rgba(0, 0, 0, 0.30),
+    0 4px 10px -4px rgba(0, 0, 0, 0.34);
+  --ws-lift-focus:
+    0 0 0 1px var(--ws-accent-thread),
+    0 0 0 4px var(--ws-accent-wash),
+    0 14px 28px -10px rgba(167, 139, 250, 0.22);
+  --ws-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)' opacity='0.07'/%3E%3C/svg%3E");
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, var(--ws-canvas-top) 0%, var(--ws-canvas-bottom) 100%);
+  color: var(--ws-ink);
+}
+
+.ws-canvas {
+  background-color: var(--ws-canvas-top);
+  background-image:
+    radial-gradient(56% 36% at 50% 10%, rgba(124, 58, 237, 0.065), rgba(124, 58, 237, 0) 70%),
+    radial-gradient(40% 28% at 88% 82%, rgba(56, 189, 248, 0.05), rgba(56, 189, 248, 0) 70%),
+    var(--ws-grain);
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-size: 100% 100%, 100% 100%, 160px 160px;
+}
+
+.dark .ws-canvas {
+  background-image:
+    radial-gradient(58% 36% at 50% 10%, rgba(167, 139, 250, 0.085), rgba(167, 139, 250, 0) 70%),
+    radial-gradient(40% 28% at 88% 82%, rgba(56, 189, 248, 0.055), rgba(56, 189, 248, 0) 70%),
+    var(--ws-grain);
+}
+
+.ws-rail {
+  background-color: var(--ws-rail);
+  background-image: var(--ws-grain);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border-right: 1px solid var(--ws-line);
+}
+
+.ws-card {
+  background-color: var(--ws-surface);
+  border: 1px solid var(--ws-line);
+  box-shadow: var(--ws-lift-sm);
+  backdrop-filter: blur(12px);
+}
+
+.ws-card-elevated {
+  background-color: var(--ws-surface);
+  border: 1px solid var(--ws-line);
+  box-shadow: var(--ws-lift);
+  backdrop-filter: blur(16px);
+}
+
+/* Thin subtle scrollbars matching OpenMAIC workbench */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(124, 58, 237, 0.42);
+}
+
+/* Lecture Markdown Prose Styling */
+.maic-prose {
+  color: var(--ws-ink-soft);
+  line-height: 1.82;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.maic-prose h1 {
+  font-size: 1.65rem;
+  font-weight: 750;
+  color: var(--ws-ink);
+  letter-spacing: -0.025em;
+  margin: 0 0 1rem;
+  line-height: 1.35;
+}
+.maic-prose h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--ws-accent);
+  margin: 2rem 0 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--ws-line);
+  scroll-margin-top: 20px;
+}
+.maic-prose h3 {
+  font-size: 1.04rem;
+  font-weight: 680;
+  color: var(--ws-ink);
+  margin: 1.35rem 0 0.5rem;
+}
+.maic-prose p {
+  margin: 0.7rem 0;
+}
+.maic-prose strong {
+  color: var(--ws-ink);
+  font-weight: 650;
+}
+.maic-prose blockquote {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--ws-accent);
+  background: var(--ws-accent-wash);
+  border-radius: 0 10px 10px 0;
+  color: var(--ws-ink);
+}
+.maic-prose blockquote p {
+  margin: 0;
+}
+.maic-prose ul,
+.maic-prose ol {
+  margin: 0.65rem 0;
+  padding-left: 1.5rem;
+}
+.maic-prose ul {
+  list-style: disc;
+}
+.maic-prose ol {
+  list-style: decimal;
+}
+.maic-prose li {
+  margin: 0.32rem 0;
+}
+.maic-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 14px;
+  display: block;
+  overflow-x: auto;
+}
+.maic-prose th,
+.maic-prose td {
+  border: 1px solid var(--ws-line);
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+.maic-prose th {
+  background: var(--ws-tint);
+  color: var(--ws-ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.maic-prose code:not(pre code) {
+  font-family: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  font-size: 0.86em;
+  padding: 0.12rem 0.38rem;
+  border-radius: 5px;
+  background: var(--ws-accent-wash);
+  color: var(--ws-accent);
+  font-weight: 550;
+}
+.maic-prose pre {
+  position: relative;
+  margin: 0.9rem 0;
+  padding: 1rem 1.1rem;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  overflow-x: auto;
+  font-family: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  font-size: 13.5px;
+  line-height: 1.65;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+.maic-prose pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-weight: 400;
+}
+.maic-prose a {
+  color: var(--ws-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Rich answer HTML from exam dataset */
+.rich-ans p {
+  margin: 0.45rem 0;
+}
+.rich-ans ul,
+.rich-ans ol {
+  margin: 0.45rem 0;
+  padding-left: 1.4rem;
+}
+.rich-ans ul {
+  list-style: disc;
+}
+.rich-ans ol {
+  list-style: decimal;
+}
+.rich-ans pre {
+  margin: 0.7rem 0;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  overflow-x: auto;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.rich-ans code:not(pre code) {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--ws-accent-wash);
+  color: var(--ws-accent);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.rich-ans table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.65rem 0;
+  font-size: 13.5px;
+}
+.rich-ans th,
+.rich-ans td {
+  border: 1px solid var(--ws-line);
+  padding: 6px 10px;
+  text-align: left;
+}
+.rich-ans th {
+  background: var(--ws-tint);
+}
+
+/* CodeMirror 6 strict viewport height + smooth vertical & horizontal scrolling */
+.cm-theme,
+.cm-theme-light,
+.cm-theme-dark {
+  height: 100% !important;
+  max-height: 100% !important;
+  display: flex;
+  flex-direction: column;
+}
+.cm-editor {
+  height: 100% !important;
+  max-height: 100% !important;
+  flex: 1 1 0%;
+  min-height: 0;
+  font-family: 'JetBrains Mono', Consolas, 'Courier New', monospace !important;
+}
+.cm-scroller {
+  overflow: auto !important;
+  height: 100% !important;
+}
+.cm-focused {
+  outline: none !important;
+}
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}

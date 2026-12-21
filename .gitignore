@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-pages/
+.cloudflare/
+.wrangler/
+data/progress*.json
+__pycache__/
+*.pyc
