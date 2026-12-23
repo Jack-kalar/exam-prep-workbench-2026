@@ -58,9 +58,10 @@ export default function App() {
   const activeRun = activeRunKey ? store.progress.runs[activeRunKey] : undefined;
   const activeRunPos = activeRun?.pos ?? 0;
 
-  // Sync dark mode class on <html>
+  // Sync dark mode class & color-scheme on <html>
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     localStorage.setItem('exam-workbench-theme', dark ? 'dark' : 'light');
   }, [dark]);
 

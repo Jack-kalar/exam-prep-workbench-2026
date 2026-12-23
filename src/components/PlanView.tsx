@@ -210,7 +210,7 @@ export function PlanView({
       {/* OpenMAIC-style Hero Grid */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(310px,1fr)]">
         {/* Main Hero Card */}
-        <section className="relative overflow-hidden rounded-2xl border border-violet-500/25 bg-gradient-to-br from-slate-900 via-[#1b1440] to-[#241654] p-6 sm:p-7 text-white shadow-xl">
+        <section className="ws-hero-card relative overflow-hidden rounded-2xl border border-violet-500/25 p-6 sm:p-7 text-white shadow-xl">
           <div className="pointer-events-none absolute -top-20 -right-16 size-64 rounded-full bg-violet-500/25 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-24 left-1/3 size-56 rounded-full bg-cyan-400/15 blur-3xl" />
 

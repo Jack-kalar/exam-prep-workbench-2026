@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { cloudflare } from '@cloudflare/vite-plugin';
+import { mobileCssCompatPlugin } from './scripts/vite-mobile-css-compat.mjs';
 
 const useLocalNodeProxy = process.env.LOCAL_NODE_SERVER === '1';
 const isGitHubPages = process.env.GITHUB_PAGES === '1';
@@ -11,6 +12,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    mobileCssCompatPlugin(),
     ...(!useLocalNodeProxy && !isGitHubPages ? [cloudflare()] : []),
   ],
   server: {
@@ -27,5 +29,6 @@ export default defineConfig({
   build: {
     outDir: isGitHubPages ? 'dist-pages' : 'dist',
     emptyOutDir: true,
+    cssTarget: 'chrome80',
   },
 });

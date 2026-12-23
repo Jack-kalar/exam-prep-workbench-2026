@@ -1,6 +1,105 @@
 @import 'tailwindcss';
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (.dark &);
+
+/* Pure sRGB hex palette overrides so Tailwind v4 never emits oklch() on mobile WebViews */
+@theme {
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-slate-950: #020617;
+
+  --color-violet-50: #f5f3ff;
+  --color-violet-100: #ede9fe;
+  --color-violet-200: #ddd6fe;
+  --color-violet-300: #c4b5fd;
+  --color-violet-400: #a78bfa;
+  --color-violet-500: #8b5cf6;
+  --color-violet-600: #7c3aed;
+  --color-violet-700: #6d28d9;
+  --color-violet-800: #5b21b6;
+  --color-violet-900: #4c1d95;
+  --color-violet-950: #2e1065;
+
+  --color-indigo-50: #eef2ff;
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-200: #c7d2fe;
+  --color-indigo-300: #a5b4fc;
+  --color-indigo-400: #818cf8;
+  --color-indigo-500: #6366f1;
+  --color-indigo-600: #4f46e5;
+  --color-indigo-700: #4338ca;
+  --color-indigo-800: #3730a3;
+  --color-indigo-900: #312e81;
+  --color-indigo-950: #1e1b4b;
+
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-emerald-900: #064e3b;
+  --color-emerald-950: #022c22;
+
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-300: #fcd34d;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-amber-950: #451a03;
+
+  --color-rose-50: #fff1f2;
+  --color-rose-100: #ffe4e6;
+  --color-rose-200: #fecdd3;
+  --color-rose-300: #fda4af;
+  --color-rose-400: #fb7185;
+  --color-rose-500: #f43f5e;
+  --color-rose-600: #e11d48;
+  --color-rose-700: #be123c;
+  --color-rose-800: #9f1239;
+  --color-rose-900: #881337;
+  --color-rose-950: #4c0519;
+
+  --color-sky-50: #f0f9ff;
+  --color-sky-100: #e0f2fe;
+  --color-sky-200: #bae6fd;
+  --color-sky-300: #7dd3fc;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
+  --color-sky-600: #0284c7;
+  --color-sky-700: #0369a1;
+  --color-sky-800: #075985;
+  --color-sky-900: #0c4a6e;
+  --color-sky-950: #082f49;
+
+  --color-cyan-50: #ecfeff;
+  --color-cyan-100: #cffafe;
+  --color-cyan-200: #a5f3fc;
+  --color-cyan-300: #67e8f9;
+  --color-cyan-400: #22d3ee;
+  --color-cyan-500: #06b6d4;
+  --color-cyan-600: #0891b2;
+  --color-cyan-700: #0e7490;
+  --color-cyan-800: #155e75;
+  --color-cyan-900: #164e63;
+  --color-cyan-950: #083344;
+}
 
 /* ==========================================================================
    OpenMAIC-Inspired Pro Study Workbench Tokens
@@ -9,8 +108,8 @@
 :root {
   --ws-canvas-top: #f8fafc;
   --ws-canvas-bottom: #f1f5f9;
-  --ws-rail: rgba(255, 255, 255, 0.78);
-  --ws-surface: rgba(255, 255, 255, 0.88);
+  --ws-rail: rgba(255, 255, 255, 0.95);
+  --ws-surface: rgba(255, 255, 255, 0.96);
   --ws-raised: #ffffff;
   --ws-ink: #0f172a;
   --ws-ink-soft: #334155;
@@ -43,8 +142,8 @@
 .dark {
   --ws-canvas-top: #020617;
   --ws-canvas-bottom: #0f172a;
-  --ws-rail: rgba(15, 23, 42, 0.72);
-  --ws-surface: rgba(15, 23, 42, 0.82);
+  --ws-rail: rgba(15, 23, 42, 0.94);
+  --ws-surface: rgba(15, 23, 42, 0.92);
   --ws-raised: #1e293b;
   --ws-ink: #f8fafc;
   --ws-ink-soft: #cbd5e1;
@@ -126,6 +225,19 @@ body {
   border: 1px solid var(--ws-line);
   box-shadow: var(--ws-lift);
   backdrop-filter: blur(16px);
+}
+
+/* Mobile-bulletproof dark violet hero card & brand badge (guaranteed solid fallback + standard sRGB gradient) */
+.ws-hero-card {
+  background-color: #1b1440;
+  background-image: linear-gradient(135deg, #0f172a 0%, #1b1440 52%, #241654 100%);
+  color: #ffffff;
+}
+
+.ws-brand-badge {
+  background-color: #7c3aed;
+  background-image: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);
+  color: #ffffff;
 }
 
 /* Thin subtle scrollbars matching OpenMAIC workbench */

@@ -95,7 +95,7 @@ export function WorkspaceRail({
             onClick={() => onSelectView('plan')}
             className="flex items-center gap-2.5 text-left transition-opacity hover:opacity-85 cursor-pointer"
           >
-            <span className="grid size-7 place-items-center rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-sm">
+            <span className="ws-brand-badge grid size-7 place-items-center rounded-lg text-white shadow-sm">
               <Sparkles className="size-4" />
             </span>
             <div className="leading-tight">
