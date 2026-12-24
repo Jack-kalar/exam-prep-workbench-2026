@@ -314,6 +314,7 @@ export default function App() {
                 data={EXAM_DATA}
                 labs={labs}
                 progress={store.progress}
+                storageEnv={store.storageEnv}
                 phase={planPhase}
                 highlightDay={highlightDay}
                 onChangePhase={setPlanPhase}
@@ -553,8 +554,10 @@ export default function App() {
         open={syncModalOpen}
         syncId={store.syncId}
         syncStatus={store.syncStatus}
+        storageEnv={store.storageEnv}
         lastSyncedAt={store.lastSyncedAt}
         checkedCount={checkedOrigCount}
+        savedRunsCount={Object.keys(store.progress.runs).length}
         labsCount={labsPassedCount}
         onClose={() => setSyncModalOpen(false)}
         onChangeSyncId={store.setSyncId}

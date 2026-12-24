@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
   CheckCircle2,
@@ -8,14 +10,17 @@ import {
   Sparkles,
   Target,
   Terminal,
+  X,
 } from 'lucide-react';
 import type { DayPlan, ExamData, LabDefinition, ProgressState } from '../types';
+import type { StorageEnvironmentInfo } from '../lib/localBackup';
 import { daysUntil, getTodayDayIndex, isItemReady, isRunCompleted, runPoints } from '../lib/examHelpers';
 
 interface Props {
   data: ExamData;
   labs: LabDefinition[];
   progress: ProgressState;
+  storageEnv: StorageEnvironmentInfo;
   phase: 0 | 1;
   highlightDay: number | null;
   onChangePhase: (phase: 0 | 1) => void;
@@ -31,6 +36,7 @@ export function PlanView({
   data,
   labs,
   progress,
+  storageEnv,
   phase,
   highlightDay,
   onChangePhase,
@@ -41,6 +47,7 @@ export function PlanView({
   onGoRetry,
   onGoBank,
 }: Props) {
+  const [hideStorageWarn, setHideStorageWarn] = useState(false);
   const todayIdx = getTodayDayIndex(data);
   const clampedToday = Math.max(0, Math.min(todayIdx, data.days.length - 1));
 
@@ -54,14 +61,30 @@ export function PlanView({
   const pct = Number(((checkedOrig / origIds.length) * 100).toFixed(1));
 
   const startRun = progress.runs.start;
+  const startAnswered = startRun ? startRun.list.filter((id) => isItemReady(data.quiz[id], startRun)).length : 0;
   const lastKey = progress.last;
   const lastRun = lastKey ? progress.runs[lastKey] : undefined;
+  const lastAnswered = lastRun ? lastRun.list.filter((id) => isItemReady(data.quiz[id], lastRun)).length : 0;
+  const lastGraded = lastRun ? Object.keys(lastRun.g).length : 0;
   const hasUnfinishedLast = Boolean(lastRun && lastKey !== 'start' && !isRunCompleted(lastRun));
 
   const primaryAction = hasUnfinishedLast
-    ? { key: lastKey, label: '继续上次练习', desc: `${lastRun!.name} · 已核对 ${Object.keys(lastRun!.g).length} / ${lastRun!.list.length} 题` }
+    ? {
+        key: lastKey,
+        label: '继续上次练习',
+        desc: `${lastRun!.name} · 已核对 ${lastGraded} / ${lastRun!.list.length} 题${
+          lastAnswered > lastGraded ? `（另有 ${lastAnswered - lastGraded} 题已录入答案）` : ''
+        }`,
+      }
     : !startRun || !isRunCompleted(startRun)
-      ? { key: 'start', label: startRun ? '继续 15 分钟摸底' : '先试 10 题摸底', desc: '15 分钟快速摸底，识别选择、填空、简答薄弱环节，再按十日计划高效推进。' }
+      ? {
+          key: 'start',
+          label: startRun ? '继续 15 分钟摸底' : '先试 10 题摸底',
+          desc:
+            startRun && startAnswered > 0
+              ? `15 分钟摸底自测已录入 ${startAnswered} / ${startRun.list.length} 题，点此继续作答并在最后一题交卷评分。`
+              : '15 分钟快速摸底，识别选择、填空、简答薄弱环节，再按十日计划高效推进。',
+        }
       : { key: `d${clampedToday}`, label: `开始今日（Day ${clampedToday + 1}）练习`, desc: data.days[clampedToday].goal };
 
   const visibleDays = data.days.filter((d) => d.phase === phase);
@@ -72,17 +95,20 @@ export function PlanView({
     const run = progress.runs[`d${day.index}`];
     const vRun = progress.runs[`v${day.index}`];
     const done = run ? Object.keys(run.g).length : 0;
+    const answered = run ? run.list.filter((id) => isItemReady(data.quiz[id], run)).length : 0;
     const completed = isRunCompleted(run);
     const isToday = day.index === todayIdx;
     const isHighlighted = highlightDay === day.index;
-    const pctDay = Math.round((done / Math.max(1, day.list.length)) * 100);
+    const pctDay = Math.round((Math.max(done, answered) / Math.max(1, day.list.length)) * 100);
 
     const statusText =
       completed && day.exam
         ? `严格自测 ${runPoints(run!, data.quiz)} / 100 分`
         : run?.exam && !run.sub
-          ? `${run.list.filter((id) => isItemReady(data.quiz[id], run)).length} / ${run.list.length} 已录入`
-          : `${done} / ${day.list.length} 已核对`;
+          ? `${answered} / ${run.list.length} 已录入`
+          : answered > done
+            ? `${done} / ${day.list.length} 已核对 · ${answered} 题已作答`
+            : `${done} / ${day.list.length} 已核对`;
 
     return (
       <section
@@ -207,6 +233,34 @@ export function PlanView({
 
   return (
     <div className="mx-auto max-w-[1140px] space-y-6 p-4 sm:p-6">
+      {/* Warning banner when opened in Private/Incognito mode or WeChat/QQ in-app WebView */}
+      {!hideStorageWarn && (!storageEnv.localStorageOk || storageEnv.isInAppBrowser) && (
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/12 px-4 py-3 text-[12.5px] leading-relaxed text-amber-900 dark:text-amber-200">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div>
+              {!storageEnv.localStorageOk ? (
+                <>
+                  <strong>检测到当前为无痕/隐私浏览模式：</strong>浏览器禁止写入本地存储，关闭页面后做题记录将无法保存。请改用普通浏览器标签页打开。
+                </>
+              ) : (
+                <>
+                  <strong>检测到正在「{storageEnv.inAppName}」中打开：</strong>内置浏览器退出后容易自动清理缓存导致做题记录丢失。请点右上角 <strong>「⋯ → 在默认浏览器中打开」</strong>（如 Safari / Chrome / 手机自带浏览器）并收藏到桌面，记录即可长期保存。
+                </>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setHideStorageWarn(true)}
+            aria-label="关闭提示"
+            className="grid size-6 shrink-0 place-items-center rounded-md text-amber-700 hover:bg-amber-500/15 dark:text-amber-300 cursor-pointer"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* OpenMAIC-style Hero Grid */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(310px,1fr)]">
         {/* Main Hero Card */}

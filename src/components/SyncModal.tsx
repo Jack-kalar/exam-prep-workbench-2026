@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Cloud, CloudDownload, CloudUpload, Copy, Download, Smartphone, Upload, X } from 'lucide-react';
 import { sanitizeSyncId } from '../store/useExamStore';
+import type { StorageEnvironmentInfo } from '../lib/localBackup';
 
 interface Props {
   open: boolean;
   syncId: string;
   syncStatus: 'idle' | 'saving' | 'synced' | 'offline';
+  storageEnv: StorageEnvironmentInfo;
   lastSyncedAt: string | null;
   checkedCount: number;
+  savedRunsCount: number;
   labsCount: number;
   onClose: () => void;
   onChangeSyncId: (nextId: string) => Promise<{ ok: boolean; found: boolean; applied: boolean }>;
@@ -22,8 +25,10 @@ export function SyncModal({
   open,
   syncId,
   syncStatus,
+  storageEnv,
   lastSyncedAt,
   checkedCount,
+  savedRunsCount,
   labsCount,
   onClose,
   onChangeSyncId,
@@ -133,19 +138,29 @@ export function SyncModal({
           <div className="flex items-center justify-between rounded-xl border border-[var(--ws-line)] bg-[var(--ws-tint)] px-3.5 py-2.5">
             <div>
               <div className="font-semibold text-[var(--ws-ink)]">
-                当前记录：{checkedCount} 题已核对 · {labsCount} 实验通关
+                当前记录：{checkedCount} 题已核对 · {savedRunsCount} 组练习 · {labsCount} 实验通关
               </div>
               <div className="mt-0.5 text-[11.5px] text-[var(--ws-ink-mute)]">
                 {syncStatus === 'synced'
                   ? `云端自动同步已开启${lastSyncedAt ? `（最近同步 ${lastSyncedAt}）` : ''}`
                   : syncStatus === 'saving'
                     ? '正在保存进度…'
-                    : '本机浏览器自动永久保存中（刷新/关闭页面记录不丢失）'}
+                    : !storageEnv.localStorageOk
+                      ? '警告：无痕/隐私模式下无法保存记录，请换普通浏览器！'
+                      : storageEnv.isInAppBrowser
+                        ? `当前在 ${storageEnv.inAppName} 中，建议点右上角「在浏览器中打开」避免退出清空缓存`
+                        : '本机 localStorage + IndexedDB 双重自动保存中（刷新/关闭不丢失）'}
               </div>
             </div>
             <span
               className={`size-2.5 shrink-0 rounded-full ${
-                syncStatus === 'synced' ? 'bg-emerald-500' : syncStatus === 'saving' ? 'bg-amber-500' : 'bg-sky-500'
+                !storageEnv.localStorageOk
+                  ? 'bg-rose-500'
+                  : syncStatus === 'synced'
+                    ? 'bg-emerald-500'
+                    : syncStatus === 'saving'
+                      ? 'bg-amber-500'
+                      : 'bg-sky-500'
               }`}
             />
           </div>

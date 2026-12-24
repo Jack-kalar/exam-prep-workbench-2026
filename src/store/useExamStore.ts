@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExamData, PracticeRun, ProgressState } from '../types';
 import { isChoiceCorrect, questionTitle, shuffle, TYPE_NAMES } from '../lib/examHelpers';
+import {
+  computeProgressWeight,
+  detectStorageEnvironment,
+  loadProgressFromIdb,
+  mergeProgressStates,
+  saveProgressToIdb,
+} from '../lib/localBackup';
 
 const STORAGE_KEY = 'exam-workbench-2026-12-21-v1';
 const SYNC_ID_KEY = 'exam-workbench-sync-id-v1';
@@ -56,13 +63,13 @@ function loadLocal(): ProgressState {
   }
 }
 
-function progressWeight(p: Partial<ProgressState>): number {
-  return (
-    Object.keys(p.hist || {}).length * 3 +
-    Object.keys(p.labsPassed || {}).length * 5 +
-    Object.keys(p.runs || {}).length * 2 +
-    Object.keys(p.codeDrafts || {}).length
-  );
+function saveLocalSync(next: ProgressState): boolean {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function buildRunSpec(data: ExamData, key: string, hist: Record<string, 0 | 1>): { name: string; list: string[]; exam: boolean } | null {
@@ -134,6 +141,7 @@ export function createRun(data: ExamData, key: string, hist: Record<string, 0 | 
 }
 
 export function useExamStore(data: ExamData) {
+  const [storageEnv] = useState(detectStorageEnvironment);
   const [syncId, setSyncIdState] = useState<string>(resolveInitialSyncId);
   const syncIdRef = useRef<string>(syncId);
   syncIdRef.current = syncId;
@@ -145,31 +153,41 @@ export function useExamStore(data: ExamData) {
   const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'synced' | 'offline'>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const cloudAvailableRef = useRef<boolean | null>(null);
+  const dirtyCloudRef = useRef<boolean>(false);
   const syncTimer = useRef<number | null>(null);
 
-  const pushToCloud = useCallback(async (targetSyncId: string, payload: ProgressState): Promise<boolean> => {
-    setSyncStatus('saving');
-    try {
-      const res = await fetch(`/api/progress?syncId=${encodeURIComponent(targetSyncId)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, updatedAt: Date.now() }),
-      });
-      if (res.ok) {
-        cloudAvailableRef.current = true;
-        setSyncStatus('synced');
-        setLastSyncedAt(new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-        return true;
+  const pushToCloud = useCallback(
+    async (targetSyncId: string, payload: ProgressState, keepalive = false): Promise<boolean> => {
+      if (!keepalive) setSyncStatus('saving');
+      try {
+        const res = await fetch(`/api/progress?syncId=${encodeURIComponent(targetSyncId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, updatedAt: Date.now() }),
+          keepalive,
+        });
+        if (res.ok) {
+          cloudAvailableRef.current = true;
+          dirtyCloudRef.current = false;
+          if (!keepalive) {
+            setSyncStatus('synced');
+            setLastSyncedAt(
+              new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+            );
+          }
+          return true;
+        }
+        cloudAvailableRef.current = false;
+        if (!keepalive) setSyncStatus('offline');
+        return false;
+      } catch {
+        cloudAvailableRef.current = false;
+        if (!keepalive) setSyncStatus('offline');
+        return false;
       }
-      cloudAvailableRef.current = false;
-      setSyncStatus('offline');
-      return false;
-    } catch {
-      cloudAvailableRef.current = false;
-      setSyncStatus('offline');
-      return false;
-    }
-  }, []);
+    },
+    [],
+  );
 
   const pullFromCloud = useCallback(
     async (targetSyncId: string, forceOverwrite = false): Promise<{ ok: boolean; found: boolean; applied: boolean }> => {
@@ -184,6 +202,10 @@ export function useExamStore(data: ExamData) {
         cloudAvailableRef.current = true;
         setSyncStatus('synced');
         if (!body?.exists || !body.data) {
+          // If cloud has no record yet but device has progress, back it up right away
+          if (computeProgressWeight(progressRef.current) > 0) {
+            void pushToCloud(targetSyncId, progressRef.current);
+          }
           return { ok: true, found: false, applied: false };
         }
         const remote = body.data as Partial<ProgressState>;
@@ -196,15 +218,15 @@ export function useExamStore(data: ExamData) {
         };
 
         const local = progressRef.current;
-        if (forceOverwrite || progressWeight(cleanRemote) > progressWeight(local)) {
-          progressRef.current = cleanRemote;
-          setProgress(cleanRemote);
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanRemote));
-          } catch {
-            /* ignore */
-          }
-          setLastSyncedAt(new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        if (forceOverwrite || computeProgressWeight(cleanRemote) > computeProgressWeight(local)) {
+          const appliedState = forceOverwrite ? cleanRemote : mergeProgressStates(local, cleanRemote);
+          progressRef.current = appliedState;
+          setProgress(appliedState);
+          saveLocalSync(appliedState);
+          void saveProgressToIdb(appliedState);
+          setLastSyncedAt(
+            new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          );
           return { ok: true, found: true, applied: true };
         }
         return { ok: true, found: true, applied: false };
@@ -214,14 +236,59 @@ export function useExamStore(data: ExamData) {
         return { ok: false, found: false, applied: false };
       }
     },
-    [],
+    [pushToCloud],
   );
+
+  // Hydrate from IndexedDB backup in case mobile browser cleared localStorage
+  useEffect(() => {
+    let cancelled = false;
+    void loadProgressFromIdb().then((fromIdb) => {
+      if (cancelled || !fromIdb) return;
+      const local = progressRef.current;
+      if (computeProgressWeight(fromIdb) > computeProgressWeight(local)) {
+        const merged = mergeProgressStates(local, fromIdb);
+        progressRef.current = merged;
+        setProgress(merged);
+        saveLocalSync(merged);
+      } else if (computeProgressWeight(local) > computeProgressWeight(fromIdb)) {
+        void saveProgressToIdb(local);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Sync on mount for active syncId (if ?sync= is in URL, prefer cloud record when present)
   useEffect(() => {
     const hasUrlSync = sanitizeSyncId(new URLSearchParams(window.location.search).get('sync') || '').length >= 3;
     void pullFromCloud(syncIdRef.current, hasUrlSync);
   }, [pullFromCloud]);
+
+  // Flush unsaved local/cloud changes immediately when mobile user backgrounds or closes tab
+  useEffect(() => {
+    const flushNow = () => {
+      const snap = progressRef.current;
+      saveLocalSync(snap);
+      void saveProgressToIdb(snap);
+      if (dirtyCloudRef.current && cloudAvailableRef.current !== false) {
+        if (syncTimer.current) {
+          window.clearTimeout(syncTimer.current);
+          syncTimer.current = null;
+        }
+        void pushToCloud(syncIdRef.current, snap, true);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [pushToCloud]);
 
   const setSyncId = useCallback(
     async (nextRaw: string): Promise<{ ok: boolean; found: boolean; applied: boolean }> => {
@@ -244,32 +311,29 @@ export function useExamStore(data: ExamData) {
 
   const persist = useCallback(
     (next: ProgressState) => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore storage full */
-      }
+      saveLocalSync(next);
+      void saveProgressToIdb(next);
       if (cloudAvailableRef.current === false) {
         setSyncStatus('offline');
         return;
       }
+      dirtyCloudRef.current = true;
       setSyncStatus('saving');
       if (syncTimer.current) window.clearTimeout(syncTimer.current);
       syncTimer.current = window.setTimeout(() => {
-        void pushToCloud(syncIdRef.current, next);
-      }, 400);
+        syncTimer.current = null;
+        void pushToCloud(syncIdRef.current, progressRef.current);
+      }, 300);
     },
     [pushToCloud],
   );
 
   const updateProgress = useCallback(
     (updater: (prev: ProgressState) => ProgressState) => {
-      setProgress((prev) => {
-        const next = updater(prev);
-        progressRef.current = next;
-        persist(next);
-        return next;
-      });
+      const next = updater(progressRef.current);
+      progressRef.current = next;
+      setProgress(next);
+      persist(next);
     },
     [persist],
   );
@@ -466,6 +530,7 @@ export function useExamStore(data: ExamData) {
 
   return {
     progress,
+    storageEnv,
     syncId,
     syncStatus,
     lastSyncedAt,

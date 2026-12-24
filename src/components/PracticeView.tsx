@@ -644,7 +644,12 @@ export function PracticeView({
             {run.pos < run.list.length - 1 ? (
               <button
                 type="button"
-                onClick={() => onSetPosition(run.pos + 1)}
+                onClick={() => {
+                  if (!run.exam && q.t === 0 && !seen && isItemReady(q, run)) {
+                    onReveal(qid, false);
+                  }
+                  onSetPosition(run.pos + 1);
+                }}
                 className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-violet-600 px-5 text-[13px] font-semibold text-white shadow-sm hover:bg-violet-700 cursor-pointer"
               >
                 下一题 <ArrowRight className="size-4" />
