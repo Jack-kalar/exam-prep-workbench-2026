@@ -552,6 +552,8 @@ export default function App() {
       {/* Phone / PC Cloud Progress Sync Modal */}
       <SyncModal
         open={syncModalOpen}
+        cloudProvider={store.cloudProvider}
+        gistConfig={store.gistConfig}
         syncId={store.syncId}
         syncStatus={store.syncStatus}
         storageEnv={store.storageEnv}
@@ -561,6 +563,9 @@ export default function App() {
         labsCount={labsPassedCount}
         onClose={() => setSyncModalOpen(false)}
         onChangeSyncId={store.setSyncId}
+        onConnectGist={store.connectGitHubGist}
+        onDisconnectGist={store.disconnectGitHubGist}
+        onGetGistBindUrl={store.getGistBindUrl}
         onPull={store.pullFromCloud}
         onPush={store.pushToCloud}
         onGetProgressCode={store.encodeProgressCode}

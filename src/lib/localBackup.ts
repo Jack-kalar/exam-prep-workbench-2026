@@ -1,9 +1,11 @@
 import type { PracticeRun, ProgressState } from '../types';
+import type { GistCloudConfig } from './gistSync';
 
 const IDB_NAME = 'exam-workbench-2026-db';
 const IDB_VERSION = 1;
 const IDB_STORE = 'state';
 const IDB_PROGRESS_KEY = 'progress-v1';
+const IDB_GIST_CONFIG_KEY = 'gist-config-v1';
 
 export interface StorageEnvironmentInfo {
   localStorageOk: boolean;
@@ -98,6 +100,56 @@ export async function loadProgressFromIdb(): Promise<ProgressState | null> {
           labsPassed: val.labsPassed || {},
           codeDrafts: val.codeDrafts || {},
         });
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+export async function saveGistConfigToIdb(cfg: GistCloudConfig | null): Promise<boolean> {
+  const db = await openDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      if (cfg) tx.objectStore(IDB_STORE).put(cfg, IDB_GIST_CONFIG_KEY);
+      else tx.objectStore(IDB_STORE).delete(IDB_GIST_CONFIG_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    } catch {
+      db.close();
+      resolve(false);
+    }
+  });
+}
+
+export async function loadGistConfigFromIdb(): Promise<GistCloudConfig | null> {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(IDB_GIST_CONFIG_KEY);
+      req.onsuccess = () => {
+        db.close();
+        const val = req.result as Partial<GistCloudConfig> | undefined;
+        if (val?.token && val?.gistId) {
+          resolve({ provider: 'github', token: String(val.token).trim(), gistId: String(val.gistId).trim() });
+          return;
+        }
+        resolve(null);
       };
       req.onerror = () => {
         db.close();

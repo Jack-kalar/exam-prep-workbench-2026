@@ -4,10 +4,22 @@ import { isChoiceCorrect, questionTitle, shuffle, TYPE_NAMES } from '../lib/exam
 import {
   computeProgressWeight,
   detectStorageEnvironment,
+  loadGistConfigFromIdb,
   loadProgressFromIdb,
   mergeProgressStates,
+  saveGistConfigToIdb,
   saveProgressToIdb,
 } from '../lib/localBackup';
+import {
+  encodeGistShareHash,
+  findOrCreateGitHubGist,
+  loadGistConfigLocal,
+  parseGistConfigFromHash,
+  pullProgressFromGist,
+  pushProgressToGist,
+  saveGistConfigLocal,
+  type GistCloudConfig,
+} from '../lib/gistSync';
 
 const STORAGE_KEY = 'exam-workbench-2026-12-21-v1';
 const SYNC_ID_KEY = 'exam-workbench-sync-id-v1';
@@ -28,6 +40,8 @@ export function sanitizeSyncId(raw: string): string {
     .slice(0, 32);
 }
 
+const DEFAULT_SYNC_ID = 'jack-exam-2026';
+
 function resolveInitialSyncId(): string {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -38,11 +52,27 @@ function resolveInitialSyncId(): string {
     }
     const saved = sanitizeSyncId(localStorage.getItem(SYNC_ID_KEY) || '');
     if (saved.length >= 3) return saved;
-    const generated = `exam-${Math.random().toString(36).slice(2, 8)}`;
-    localStorage.setItem(SYNC_ID_KEY, generated);
-    return generated;
+    localStorage.setItem(SYNC_ID_KEY, DEFAULT_SYNC_ID);
+    return DEFAULT_SYNC_ID;
   } catch {
-    return 'exam-default';
+    return DEFAULT_SYNC_ID;
+  }
+}
+
+function resolveInitialGistConfig(): { config: GistCloudConfig | null; fromHash: boolean } {
+  try {
+    const fromHash = parseGistConfigFromHash(window.location.hash);
+    if (fromHash) {
+      saveGistConfigLocal(fromHash);
+      void saveGistConfigToIdb(fromHash);
+      // Clean sensitive token hash from address bar immediately after saving locally
+      const cleanUrl = `${window.location.pathname}${window.location.search}`;
+      window.history.replaceState({}, '', cleanUrl);
+      return { config: fromHash, fromHash: true };
+    }
+    return { config: loadGistConfigLocal(), fromHash: false };
+  } catch {
+    return { config: null, fromHash: false };
   }
 }
 
@@ -142,6 +172,11 @@ export function createRun(data: ExamData, key: string, hist: Record<string, 0 | 
 
 export function useExamStore(data: ExamData) {
   const [storageEnv] = useState(detectStorageEnvironment);
+  const [initialGist] = useState(resolveInitialGistConfig);
+  const [gistConfig, setGistConfigState] = useState<GistCloudConfig | null>(initialGist.config);
+  const gistConfigRef = useRef<GistCloudConfig | null>(gistConfig);
+  gistConfigRef.current = gistConfig;
+
   const [syncId, setSyncIdState] = useState<string>(resolveInitialSyncId);
   const syncIdRef = useRef<string>(syncId);
   syncIdRef.current = syncId;
@@ -150,15 +185,41 @@ export function useExamStore(data: ExamData) {
   const progressRef = useRef<ProgressState>(progress);
   progressRef.current = progress;
 
-  const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'synced' | 'offline'>('idle');
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'synced' | 'offline'>(
+    initialGist.config ? 'saving' : 'idle',
+  );
+  const [cloudProvider, setCloudProvider] = useState<'github-gist' | 'server-kv' | 'local'>(
+    initialGist.config ? 'github-gist' : 'local',
+  );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const cloudAvailableRef = useRef<boolean | null>(null);
+  const cloudAvailableRef = useRef<boolean | null>(initialGist.config ? true : null);
   const dirtyCloudRef = useRef<boolean>(false);
+  const lastPullTsRef = useRef<number>(0);
   const syncTimer = useRef<number | null>(null);
 
   const pushToCloud = useCallback(
     async (targetSyncId: string, payload: ProgressState, keepalive = false): Promise<boolean> => {
+      const activeGist = gistConfigRef.current;
       if (!keepalive) setSyncStatus('saving');
+
+      if (activeGist) {
+        const ok = await pushProgressToGist(activeGist, payload, keepalive);
+        if (ok) {
+          cloudAvailableRef.current = true;
+          dirtyCloudRef.current = false;
+          if (!keepalive) {
+            setCloudProvider('github-gist');
+            setSyncStatus('synced');
+            setLastSyncedAt(
+              new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+            );
+          }
+          return true;
+        }
+        if (!keepalive) setSyncStatus('offline');
+        return false;
+      }
+
       try {
         const res = await fetch(`/api/progress?syncId=${encodeURIComponent(targetSyncId)}`, {
           method: 'POST',
@@ -170,6 +231,7 @@ export function useExamStore(data: ExamData) {
           cloudAvailableRef.current = true;
           dirtyCloudRef.current = false;
           if (!keepalive) {
+            setCloudProvider('server-kv');
             setSyncStatus('synced');
             setLastSyncedAt(
               new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
@@ -178,68 +240,136 @@ export function useExamStore(data: ExamData) {
           return true;
         }
         cloudAvailableRef.current = false;
-        if (!keepalive) setSyncStatus('offline');
+        if (!keepalive) {
+          setCloudProvider('local');
+          setSyncStatus('offline');
+        }
         return false;
       } catch {
         cloudAvailableRef.current = false;
-        if (!keepalive) setSyncStatus('offline');
+        if (!keepalive) {
+          setCloudProvider('local');
+          setSyncStatus('offline');
+        }
         return false;
       }
     },
     [],
   );
 
+  const applyRemoteProgress = useCallback(
+    (
+      remote: Partial<ProgressState>,
+      forceOverwrite: boolean,
+      targetSyncId: string,
+    ): { applied: boolean } => {
+      const cleanRemote: ProgressState = {
+        hist: remote.hist || {},
+        runs: remote.runs || {},
+        last: remote.last || '',
+        labsPassed: remote.labsPassed || {},
+        codeDrafts: remote.codeDrafts || {},
+      };
+
+      const local = progressRef.current;
+      const localWeight = computeProgressWeight(local);
+      const remoteWeight = computeProgressWeight(cleanRemote);
+
+      if (forceOverwrite) {
+        const nextState = localWeight > 0 && !gistConfigRef.current ? cleanRemote : mergeProgressStates(local, cleanRemote);
+        progressRef.current = nextState;
+        setProgress(nextState);
+        saveLocalSync(nextState);
+        void saveProgressToIdb(nextState);
+        if (computeProgressWeight(nextState) > remoteWeight) {
+          void pushToCloud(targetSyncId, nextState);
+        }
+        return { applied: true };
+      }
+
+      const merged = mergeProgressStates(local, cleanRemote);
+      const mergedWeight = computeProgressWeight(merged);
+      if (mergedWeight > localWeight) {
+        progressRef.current = merged;
+        setProgress(merged);
+        saveLocalSync(merged);
+        void saveProgressToIdb(merged);
+        if (mergedWeight > remoteWeight) {
+          void pushToCloud(targetSyncId, merged);
+        }
+        return { applied: true };
+      }
+      if (localWeight > remoteWeight) {
+        void pushToCloud(targetSyncId, local);
+      }
+      return { applied: false };
+    },
+    [pushToCloud],
+  );
+
   const pullFromCloud = useCallback(
     async (targetSyncId: string, forceOverwrite = false): Promise<{ ok: boolean; found: boolean; applied: boolean }> => {
-      try {
-        const res = await fetch(`/api/progress?syncId=${encodeURIComponent(targetSyncId)}`);
+      lastPullTsRef.current = Date.now();
+      const activeGist = gistConfigRef.current;
+
+      if (activeGist) {
+        const res = await pullProgressFromGist(activeGist);
         if (!res.ok) {
-          cloudAvailableRef.current = false;
           setSyncStatus('offline');
           return { ok: false, found: false, applied: false };
         }
-        const body = await res.json();
         cloudAvailableRef.current = true;
+        setCloudProvider('github-gist');
         setSyncStatus('synced');
-        if (!body?.exists || !body.data) {
-          // If cloud has no record yet but device has progress, back it up right away
+        setLastSyncedAt(
+          new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        );
+        if (!res.exists || !res.data) {
           if (computeProgressWeight(progressRef.current) > 0) {
             void pushToCloud(targetSyncId, progressRef.current);
           }
           return { ok: true, found: false, applied: false };
         }
-        const remote = body.data as Partial<ProgressState>;
-        const cleanRemote: ProgressState = {
-          hist: remote.hist || {},
-          runs: remote.runs || {},
-          last: remote.last || '',
-          labsPassed: remote.labsPassed || {},
-          codeDrafts: remote.codeDrafts || {},
-        };
+        const { applied } = applyRemoteProgress(res.data, forceOverwrite, targetSyncId);
+        return { ok: true, found: true, applied };
+      }
 
-        const local = progressRef.current;
-        if (forceOverwrite || computeProgressWeight(cleanRemote) > computeProgressWeight(local)) {
-          const appliedState = forceOverwrite ? cleanRemote : mergeProgressStates(local, cleanRemote);
-          progressRef.current = appliedState;
-          setProgress(appliedState);
-          saveLocalSync(appliedState);
-          void saveProgressToIdb(appliedState);
+      try {
+        const res = await fetch(`/api/progress?syncId=${encodeURIComponent(targetSyncId)}`);
+        if (!res.ok) {
+          cloudAvailableRef.current = false;
+          setCloudProvider('local');
+          setSyncStatus('offline');
+          return { ok: false, found: false, applied: false };
+        }
+        const body = await res.json();
+        cloudAvailableRef.current = true;
+        setCloudProvider('server-kv');
+        setSyncStatus('synced');
+        if (!body?.exists || !body.data) {
+          if (computeProgressWeight(progressRef.current) > 0) {
+            void pushToCloud(targetSyncId, progressRef.current);
+          }
+          return { ok: true, found: false, applied: false };
+        }
+        const { applied } = applyRemoteProgress(body.data as Partial<ProgressState>, forceOverwrite, targetSyncId);
+        if (applied) {
           setLastSyncedAt(
             new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
           );
-          return { ok: true, found: true, applied: true };
         }
-        return { ok: true, found: true, applied: false };
+        return { ok: true, found: true, applied };
       } catch {
         cloudAvailableRef.current = false;
+        setCloudProvider('local');
         setSyncStatus('offline');
         return { ok: false, found: false, applied: false };
       }
     },
-    [pushToCloud],
+    [applyRemoteProgress, pushToCloud],
   );
 
-  // Hydrate from IndexedDB backup in case mobile browser cleared localStorage
+  // Hydrate progress & Gist cloud config from IndexedDB backup if mobile browser cleared localStorage
   useEffect(() => {
     let cancelled = false;
     void loadProgressFromIdb().then((fromIdb) => {
@@ -254,24 +384,36 @@ export function useExamStore(data: ExamData) {
         void saveProgressToIdb(local);
       }
     });
+
+    if (!gistConfigRef.current) {
+      void loadGistConfigFromIdb().then((idbCfg) => {
+        if (cancelled || !idbCfg || gistConfigRef.current) return;
+        gistConfigRef.current = idbCfg;
+        setGistConfigState(idbCfg);
+        saveGistConfigLocal(idbCfg);
+        cloudAvailableRef.current = true;
+        setCloudProvider('github-gist');
+        void pullFromCloud(syncIdRef.current, false);
+      });
+    }
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  // Sync on mount for active syncId (if ?sync= is in URL, prefer cloud record when present)
-  useEffect(() => {
-    const hasUrlSync = sanitizeSyncId(new URLSearchParams(window.location.search).get('sync') || '').length >= 3;
-    void pullFromCloud(syncIdRef.current, hasUrlSync);
   }, [pullFromCloud]);
 
-  // Flush unsaved local/cloud changes immediately when mobile user backgrounds or closes tab
+  // Sync on mount for active cloud backend
+  useEffect(() => {
+    const hasUrlSync = sanitizeSyncId(new URLSearchParams(window.location.search).get('sync') || '').length >= 3;
+    void pullFromCloud(syncIdRef.current, hasUrlSync || initialGist.fromHash);
+  }, [initialGist.fromHash, pullFromCloud]);
+
+  // Flush unsaved changes on hide/close AND auto-pull latest cloud changes when returning to tab
   useEffect(() => {
     const flushNow = () => {
       const snap = progressRef.current;
       saveLocalSync(snap);
       void saveProgressToIdb(snap);
-      if (dirtyCloudRef.current && cloudAvailableRef.current !== false) {
+      if (dirtyCloudRef.current && (gistConfigRef.current || cloudAvailableRef.current !== false)) {
         if (syncTimer.current) {
           window.clearTimeout(syncTimer.current);
           syncTimer.current = null;
@@ -279,16 +421,68 @@ export function useExamStore(data: ExamData) {
         void pushToCloud(syncIdRef.current, snap, true);
       }
     };
+    const pullIfStale = () => {
+      if (!gistConfigRef.current && cloudAvailableRef.current !== true) return;
+      if (Date.now() - lastPullTsRef.current < 12_000) return;
+      void pullFromCloud(syncIdRef.current, false);
+    };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flushNow();
+      else if (document.visibilityState === 'visible') pullIfStale();
     };
     window.addEventListener('pagehide', flushNow);
+    window.addEventListener('focus', pullIfStale);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('pagehide', flushNow);
+      window.removeEventListener('focus', pullIfStale);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [pushToCloud]);
+  }, [pullFromCloud, pushToCloud]);
+
+  const connectGitHubGist = useCallback(
+    async (rawToken: string): Promise<{ ok: boolean; existed?: boolean; gistId?: string; error?: string }> => {
+      setSyncStatus('saving');
+      const res = await findOrCreateGitHubGist(rawToken, progressRef.current);
+      if (!res.ok) {
+        setSyncStatus(gistConfigRef.current ? 'synced' : 'offline');
+        return { ok: false, error: res.error };
+      }
+      gistConfigRef.current = res.config;
+      setGistConfigState(res.config);
+      saveGistConfigLocal(res.config);
+      void saveGistConfigToIdb(res.config);
+      cloudAvailableRef.current = true;
+      setCloudProvider('github-gist');
+      if (res.existed) {
+        await pullFromCloud(syncIdRef.current, false);
+      } else {
+        setSyncStatus('synced');
+        setLastSyncedAt(
+          new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        );
+      }
+      return { ok: true, existed: res.existed, gistId: res.config.gistId };
+    },
+    [pullFromCloud],
+  );
+
+  const disconnectGitHubGist = useCallback(() => {
+    gistConfigRef.current = null;
+    setGistConfigState(null);
+    saveGistConfigLocal(null);
+    void saveGistConfigToIdb(null);
+    cloudAvailableRef.current = null;
+    setCloudProvider('local');
+    setSyncStatus('offline');
+  }, []);
+
+  const getGistBindUrl = useCallback((): string | null => {
+    const cfg = gistConfigRef.current;
+    if (!cfg) return null;
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return `${base}${encodeGistShareHash(cfg)}`;
+  }, []);
 
   const setSyncId = useCallback(
     async (nextRaw: string): Promise<{ ok: boolean; found: boolean; applied: boolean }> => {
@@ -313,7 +507,7 @@ export function useExamStore(data: ExamData) {
     (next: ProgressState) => {
       saveLocalSync(next);
       void saveProgressToIdb(next);
-      if (cloudAvailableRef.current === false) {
+      if (!gistConfigRef.current && cloudAvailableRef.current === false) {
         setSyncStatus('offline');
         return;
       }
@@ -323,7 +517,7 @@ export function useExamStore(data: ExamData) {
       syncTimer.current = window.setTimeout(() => {
         syncTimer.current = null;
         void pushToCloud(syncIdRef.current, progressRef.current);
-      }, 300);
+      }, gistConfigRef.current ? 550 : 300);
     },
     [pushToCloud],
   );
@@ -531,10 +725,15 @@ export function useExamStore(data: ExamData) {
   return {
     progress,
     storageEnv,
+    cloudProvider,
+    gistConfig,
     syncId,
     syncStatus,
     lastSyncedAt,
     setSyncId,
+    connectGitHubGist,
+    disconnectGitHubGist,
+    getGistBindUrl,
     pullFromCloud: () => pullFromCloud(syncIdRef.current, true),
     pushToCloud: () => pushToCloud(syncIdRef.current, progressRef.current),
     openRun,
