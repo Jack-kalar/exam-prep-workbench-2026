@@ -20,6 +20,25 @@ if (!dataLine) {
 const jsonStr = dataLine.slice(dataLine.indexOf('{'), dataLine.lastIndexOf('}') + 1);
 const legacy = JSON.parse(jsonStr);
 
+// 1b. Apply official 2026-12-28 teacher revisions (keeps identical question IDs & blank counts so all user progress stays intact!)
+legacy.quiz.SF15.ans = '<p>流程</p>\n';
+legacy.hints.SF15 =
+  '【老师 12/28 新调整重点】答案已由“过程”正式修正为“流程”（与软件简 2 敏捷宣言“个体和互动高于流程和工具”统一），填空请写“流程”。';
+
+legacy.quiz.SF26.ans = '<p>整合</p>\n';
+legacy.hints.SF26 =
+  '【老师 12/28 新调整重点】答案已由“整合管理”正式调整为“整合”，填空请按最新标准写“整合”。';
+
+legacy.quiz.SF30.ans = '<p>奖惩</p>\n';
+legacy.hints.SF30 =
+  '【老师 12/28 新调整重点】答案已由原错漏“遣散”正式修正为“奖惩”，现与软件简 15（进入、培养、奖惩、离开）完全统一！';
+
+legacy.quiz.AF43.q = 'Agent 常见的安全威胁包括提示注入、______、______和敏感信息泄露。';
+legacy.quiz.AF43.nb = 2;
+legacy.quiz.AF43.ans = '<p>越狱、数据污染</p>\n';
+legacy.hints.AF43 =
+  '【老师 12/28 新调整重点】题干已补全末尾“和敏感信息泄露”，中间两空仍填“越狱、数据污染”（对应 Agent 简 5 四类安全威胁）。';
+
 const origIds = Object.keys(legacy.quiz).filter((id) => !id.startsWith('V'));
 const varIds = Object.keys(legacy.quiz).filter((id) => id.startsWith('V'));
 
@@ -276,7 +295,7 @@ const schedule = [
     name: '编程大题闭卷突击 & 高频易混歧义题总盘点',
     goal: '在空白模板下独立手写通过 Z4、Z9、V6、V17 全部代码测试；逐道复盘 12 道高频易混与原题歧义点，杜绝冤枉丢分。',
     modules: ['Z4', 'Z9'],
-    list: ['Z4', 'Z9', 'V6', 'V17', 'SC3', 'SC7', 'SC16', 'SC22', 'SF30', 'AC17', 'AC27', 'AC58', 'AC59', 'AF27', 'AF41', 'AF44'],
+    list: ['Z4', 'Z9', 'V6', 'V17', 'SF15', 'SF26', 'SF30', 'AF43', 'SC3', 'SC7', 'SC16', 'SC22', 'AC17', 'AC27', 'AC58', 'AC59', 'AF27', 'AF41', 'AF44'],
     v: [],
     labs: ['lab-react-loop', 'lab-langchain-score', 'lab-langchain-order'],
     exam: false,

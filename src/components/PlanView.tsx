@@ -262,6 +262,22 @@ export function PlanView({
       )}
 
       {/* OpenMAIC-style Hero Grid */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-[12.5px]">
+        <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+          <Flame className="size-4 shrink-0" />
+          <span>
+            <strong>老师 12/28 新调 4 道重点填空已更新答案</strong>（软件填 15 流程 / 填 26 整合 / 填 30 奖惩 / Agent 填 43 越狱、数据污染）
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => onStartRun('teacher_updates', true)}
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-rose-600 px-3 text-[12px] font-semibold text-white hover:bg-rose-700 cursor-pointer"
+        >
+          <Play className="size-3 fill-current" /> 立即速刷 4 题
+        </button>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(310px,1fr)]">
         {/* Main Hero Card */}
         <section className="ws-hero-card relative overflow-hidden rounded-2xl border border-violet-500/25 p-6 sm:p-7 text-white shadow-xl">

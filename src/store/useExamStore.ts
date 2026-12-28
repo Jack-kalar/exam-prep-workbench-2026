@@ -105,6 +105,9 @@ function saveLocalSync(next: ProgressState): boolean {
 export function buildRunSpec(data: ExamData, key: string, hist: Record<string, 0 | 1>): { name: string; list: string[]; exam: boolean } | null {
   const origIds = Object.keys(data.quiz).filter((id) => !id.startsWith('V'));
   if (key === 'start') return { name: '15 分钟摸底自测', list: data.start, exam: true };
+  if (key === 'teacher_updates') {
+    return { name: '老师 12/28 新调整重点填空（4 题）', list: ['SF15', 'SF26', 'SF30', 'AF43'], exam: false };
+  }
   if (key === 'retry') {
     const fails = Object.keys(hist).filter((id) => hist[id] === 0 && data.quiz[id]);
     return { name: '待复练错题清零', list: shuffle(fails), exam: false };

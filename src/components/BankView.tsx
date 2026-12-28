@@ -11,7 +11,8 @@ interface Props {
   onOpenNoteDoc: (idx: number) => void;
 }
 
-const PITFALL_IDS = ['SC3', 'SC7', 'SC22', 'SF30', 'AC17', 'AC27', 'AC58', 'AF27', 'AF41', 'Z3', 'Z4', 'Z5', 'Z8', 'Z9'];
+const TEACHER_UPDATED_IDS = ['SF15', 'SF26', 'SF30', 'AF43'];
+const PITFALL_IDS = ['SF15', 'SF26', 'SF30', 'AF43', 'SC3', 'SC7', 'SC22', 'AC17', 'AC27', 'AC58', 'AF27', 'AF41', 'Z3', 'Z4', 'Z5', 'Z8', 'Z9'];
 
 export function BankView({ data, progress, onStartRun, onOpenSectionDrawer, onOpenNoteDoc }: Props) {
   const [query, setQuery] = useState('');
@@ -110,6 +111,38 @@ export function BankView({ data, progress, onStartRun, onOpenSectionDrawer, onOp
         </div>
       </div>
 
+      {/* Teacher 12/28 Official Revision Spotlight */}
+      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[14px] font-bold text-rose-700 dark:text-rose-300">
+            <AlertCircle className="size-4 shrink-0" />
+            老师 12/28 新调整填空重点（已同步修正答案 · 高概率考点）
+          </div>
+          <button
+            type="button"
+            onClick={() => onStartRun('teacher_updates', true)}
+            className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-600 px-3 text-[12px] font-semibold text-white hover:bg-rose-700 cursor-pointer"
+          >
+            <Play className="size-3 fill-current" /> 4 题一键速刷
+          </button>
+        </div>
+        <p className="mt-1 text-[12.5px] text-[var(--ws-ink-soft)]">
+          软件填 15（流程）、软件填 26（整合）、软件填 30（奖惩）、Agent 填 43（补全“和敏感信息泄露”，两空：越狱、数据污染）：
+        </p>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {TEACHER_UPDATED_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onStartRun(`one:${id}`, true)}
+              className="rounded-lg border border-rose-500/30 bg-[var(--ws-raised)] px-2.5 py-1 text-[12px] font-semibold text-[var(--ws-ink)] hover:border-rose-500 cursor-pointer"
+            >
+              {questionTitle(data.quiz[id])}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* High-Frequency Pitfall & Ambiguity Spotlight */}
       <div className="rounded-2xl border border-amber-500/30 bg-amber-500/[0.07] p-4 sm:p-5">
         <div className="flex items-center gap-2 text-[14px] font-bold text-amber-800 dark:text-amber-200">
@@ -117,7 +150,7 @@ export function BankView({ data, progress, onStartRun, onOpenSectionDrawer, onOp
           原题勘误与高频易混题直达（考前必核对）
         </div>
         <p className="mt-1 text-[12.5px] text-amber-900/80 dark:text-amber-200/80">
-          涵盖 git stage/add、遣散/奖惩、四大演进 vs 四大范式、三大支柱 vs 四类能力、综 4/6/8/9 代码与数值勘误等，点击直接查看原题与复习提示：
+          涵盖 git stage/add、老师新调 4 题、四大演进 vs 四大范式、三大支柱 vs 四类能力、综 4/6/8/9 代码与数值勘误等，点击直接查看原题与复习提示：
         </p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {PITFALL_IDS.map((id) => (
