@@ -640,6 +640,75 @@ export function useExamStore(data: ExamData) {
     [data.quiz, updateRun],
   );
 
+  const batchCheckAnswered = useCallback(
+    (runKey: string): { checked: number; passed: number; failed: number; subjectiveOpened: number } => {
+      const current = progressRef.current.runs[runKey];
+      if (!current) return { checked: 0, passed: 0, failed: 0, subjectiveOpened: 0 };
+
+      let checked = 0;
+      let passed = 0;
+      let failed = 0;
+      let subjectiveOpened = 0;
+
+      const nextOpen = { ...current.open };
+      const nextG = { ...current.g };
+      const nextHist = { ...progressRef.current.hist };
+
+      for (const id of current.list) {
+        const q = data.quiz[id];
+        if (!q) continue;
+        const vals = current.vals[id] || [];
+        const hasAnyAnswer =
+          q.t === 0
+            ? vals[0] !== undefined && vals[0] !== null && vals[0] !== ''
+            : vals.some((v) => String(v ?? '').trim().length > 0);
+        if (!hasAnyAnswer) continue;
+
+        // Skip questions already graded
+        if (nextG[id] !== undefined) continue;
+
+        nextOpen[id] = true;
+        if (q.t === 0) {
+          const ok = isChoiceCorrect(q, current);
+          const grade: 0 | 1 = ok ? 1 : 0;
+          nextG[id] = grade;
+          nextHist[id] = current.guessed[id] ? 0 : grade;
+          checked += 1;
+          if (grade === 1) passed += 1;
+          else failed += 1;
+        } else if (q.t === 1) {
+          const ok = isBlankAnswerMatch(vals, q.ans, q.nb || 1);
+          const grade: 0 | 1 = ok ? 1 : 0;
+          nextG[id] = grade;
+          nextHist[id] = grade;
+          checked += 1;
+          if (grade === 1) passed += 1;
+          else failed += 1;
+        } else {
+          if (!current.open[id]) {
+            checked += 1;
+            subjectiveOpened += 1;
+          }
+        }
+      }
+
+      if (checked > 0) {
+        const nextRun: PracticeRun = { ...current, open: nextOpen, g: nextG };
+        const nextProgress: ProgressState = {
+          ...progressRef.current,
+          hist: nextHist,
+          runs: { ...progressRef.current.runs, [runKey]: nextRun },
+        };
+        progressRef.current = nextProgress;
+        setProgress(nextProgress);
+        persist(nextProgress);
+      }
+
+      return { checked, passed, failed, subjectiveOpened };
+    },
+    [data.quiz, persist],
+  );
+
   const selfGrade = useCallback(
     (runKey: string, qid: string, grade: 0 | 1) => {
       updateRun(runKey, (run, hist) => {
@@ -775,6 +844,7 @@ export function useExamStore(data: ExamData) {
     setAnswerValue,
     selectAndRevealChoice,
     revealAnswer,
+    batchCheckAnswered,
     selfGrade,
     toggleGuessed,
     submitExam,

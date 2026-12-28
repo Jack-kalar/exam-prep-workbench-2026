@@ -32,7 +32,7 @@ export function loadDeepSeekConfigLocal(): DeepSeekConfig {
     return {
       apiKey: String(parsed.apiKey || '').trim(),
       baseUrl: String(parsed.baseUrl || 'https://api.deepseek.com').trim() || 'https://api.deepseek.com',
-      model: parsed.model === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat',
+      model: String(parsed.model || 'deepseek-chat').trim() || 'deepseek-chat',
     };
   } catch {
     return DEFAULT_DEEPSEEK_CONFIG;
@@ -43,7 +43,7 @@ export function saveDeepSeekConfig(cfg: DeepSeekConfig): void {
   const clean: DeepSeekConfig = {
     apiKey: cfg.apiKey.trim(),
     baseUrl: cfg.baseUrl.trim().replace(/\/+$/, '') || 'https://api.deepseek.com',
-    model: cfg.model === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat',
+    model: cfg.model.trim() || 'deepseek-chat',
   };
   try {
     if (!clean.apiKey) {
@@ -202,11 +202,11 @@ export async function streamDeepSeekChat(params: {
   ];
 
   const bodyPayload: Record<string, unknown> = {
-    model: config.model,
+    model: config.model.trim() || 'deepseek-chat',
     messages: apiMessages,
     stream: true,
   };
-  if (config.model === 'deepseek-chat') {
+  if (!/reasoner|\br1\b/i.test(config.model)) {
     bodyPayload.temperature = 0.4;
   }
 

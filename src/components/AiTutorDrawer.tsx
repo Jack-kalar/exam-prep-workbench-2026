@@ -54,14 +54,14 @@ const QUICK_PROMPTS = [
   },
 ];
 
+const MODEL_PRESETS = ['deepseek-chat', 'deepseek-reasoner', 'deepseek-v4.1-flash'];
+
 export function AiTutorDrawer({ open, data, question, run, onClose }: Props) {
   const [config, setConfig] = useState<DeepSeekConfig>(loadDeepSeekConfigLocal);
   const [showSettings, setShowSettings] = useState<boolean>(() => !loadDeepSeekConfigLocal().apiKey);
   const [apiKeyDraft, setApiKeyDraft] = useState<string>(() => loadDeepSeekConfigLocal().apiKey);
   const [baseUrlDraft, setBaseUrlDraft] = useState<string>(() => loadDeepSeekConfigLocal().baseUrl);
-  const [modelDraft, setModelDraft] = useState<'deepseek-chat' | 'deepseek-reasoner'>(
-    () => loadDeepSeekConfigLocal().model,
-  );
+  const [modelDraft, setModelDraft] = useState<string>(() => loadDeepSeekConfigLocal().model);
   const [savedToast, setSavedToast] = useState(false);
 
   const [chatsByQid, setChatsByQid] = useState<Record<string, TutorChatMessage[]>>(loadTutorChatsCache);
@@ -132,7 +132,7 @@ export function AiTutorDrawer({ open, data, question, run, onClose }: Props) {
     const nextCfg: DeepSeekConfig = {
       apiKey: apiKeyDraft.trim(),
       baseUrl: baseUrlDraft.trim().replace(/\/+$/, '') || 'https://api.deepseek.com',
-      model: modelDraft,
+      model: modelDraft.trim() || 'deepseek-chat',
     };
     saveDeepSeekConfig(nextCfg);
     setConfig(nextCfg);
@@ -140,13 +140,6 @@ export function AiTutorDrawer({ open, data, question, run, onClose }: Props) {
     setErrorMsg(null);
     if (nextCfg.apiKey) setShowSettings(false);
     setTimeout(() => setSavedToast(false), 1800);
-  };
-
-  const handleSwitchModel = (nextModel: 'deepseek-chat' | 'deepseek-reasoner') => {
-    setModelDraft(nextModel);
-    const nextCfg: DeepSeekConfig = { ...config, model: nextModel };
-    setConfig(nextCfg);
-    if (nextCfg.apiKey) saveDeepSeekConfig(nextCfg);
   };
 
   const handleSend = useCallback(
@@ -243,52 +236,27 @@ export function AiTutorDrawer({ open, data, question, run, onClose }: Props) {
               <div className="truncate text-[14px] font-bold text-[var(--ws-ink)]">
                 DeepSeek 讲题助教 · {title}
               </div>
-              <div className="text-[11px] text-[var(--ws-ink-mute)]">
+              <div className="truncate text-[11px] text-[var(--ws-ink-mute)]">
                 {config.apiKey
-                  ? `直连 ${config.model === 'deepseek-reasoner' ? 'DeepSeek-R1 深度思考' : 'DeepSeek-V3 极速讲题'} · 每题独立对话`
-                  : '请先配置你的 DeepSeek API Key（仅保存在本机浏览器）'}
+                  ? `模型 ${config.model} · 每题独立对话`
+                  : '请点右上角配置 API Key、接口地址与模型名（仅存本机）'}
               </div>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            {/* Model Quick Toggle */}
-            <div className="flex items-center rounded-lg border border-[var(--ws-line)] bg-[var(--ws-tint)] p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => handleSwitchModel('deepseek-chat')}
-                className={`rounded-md px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
-                  config.model === 'deepseek-chat'
-                    ? 'bg-violet-600 text-white'
-                    : 'text-[var(--ws-ink-mute)] hover:text-[var(--ws-ink)]'
-                }`}
-              >
-                V3
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchModel('deepseek-reasoner')}
-                className={`rounded-md px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
-                  config.model === 'deepseek-reasoner'
-                    ? 'bg-violet-600 text-white'
-                    : 'text-[var(--ws-ink-mute)] hover:text-[var(--ws-ink)]'
-                }`}
-              >
-                R1
-              </button>
-            </div>
-
             <button
               type="button"
               onClick={() => setShowSettings((v) => !v)}
-              title="配置 DeepSeek API Key"
-              className={`grid size-8 place-items-center rounded-lg cursor-pointer ${
+              title="配置 API Key / 模型名 / 接口地址"
+              className={`inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11.5px] font-semibold cursor-pointer ${
                 showSettings || !config.apiKey
                   ? 'bg-violet-600/15 text-violet-700 dark:text-violet-300'
                   : 'text-[var(--ws-ink-mute)] hover:bg-[var(--ws-tint)] hover:text-[var(--ws-ink)]'
               }`}
             >
-              <Settings2 className="size-4" />
+              <Settings2 className="size-3.5" />
+              <span className="hidden sm:inline">配置</span>
             </button>
 
             {messages.length > 0 && (
@@ -344,31 +312,65 @@ export function AiTutorDrawer({ open, data, question, run, onClose }: Props) {
               )}
             </div>
             <p className="text-[11.5px] leading-relaxed text-[var(--ws-ink-mute)]">
-              密钥仅保存在当前设备的浏览器本地（<code className="font-mono">localStorage + IndexedDB</code>），请求直接从你的浏览器发往 DeepSeek 官方接口，不经过任何第三方中转。
+              支持 DeepSeek 官方或任意 OpenAI 兼容接口（如 <strong>v4.1-flash</strong> 等自定义模型名）。密钥仅保存在本机浏览器，直连你的接口地址。
             </p>
             <div className="space-y-2">
-              <input
-                type="password"
-                value={apiKeyDraft}
-                onChange={(e) => setApiKeyDraft(e.target.value)}
-                placeholder="粘贴你的 DeepSeek API Key（sk-...）"
-                className="w-full rounded-xl border border-[var(--ws-line)] bg-[var(--ws-raised)] px-3 py-2 font-mono text-[12.5px] text-[var(--ws-ink)] focus:border-violet-500 focus:outline-none"
-              />
-              <div className="flex flex-wrap items-center gap-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-[var(--ws-ink-soft)]">API Key</label>
                 <input
-                  type="text"
-                  value={baseUrlDraft}
-                  onChange={(e) => setBaseUrlDraft(e.target.value)}
-                  placeholder="https://api.deepseek.com"
-                  className="min-w-0 flex-1 rounded-xl border border-[var(--ws-line)] bg-[var(--ws-raised)] px-3 py-1.5 font-mono text-[11.5px] text-[var(--ws-ink-soft)] focus:border-violet-500 focus:outline-none"
+                  type="password"
+                  value={apiKeyDraft}
+                  onChange={(e) => setApiKeyDraft(e.target.value)}
+                  placeholder="粘贴你的 API Key（sk-...）"
+                  className="w-full rounded-xl border border-[var(--ws-line)] bg-[var(--ws-raised)] px-3 py-2 font-mono text-[12.5px] text-[var(--ws-ink)] focus:border-violet-500 focus:outline-none"
                 />
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ws-ink-soft)]">接口地址 (Base URL)</label>
+                  <input
+                    type="text"
+                    value={baseUrlDraft}
+                    onChange={(e) => setBaseUrlDraft(e.target.value)}
+                    placeholder="https://api.deepseek.com"
+                    className="w-full rounded-xl border border-[var(--ws-line)] bg-[var(--ws-raised)] px-3 py-1.5 font-mono text-[11.5px] text-[var(--ws-ink)] focus:border-violet-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[var(--ws-ink-soft)]">模型名称 (Model ID)</label>
+                  <input
+                    type="text"
+                    value={modelDraft}
+                    onChange={(e) => setModelDraft(e.target.value)}
+                    placeholder="例如 deepseek-v4.1-flash"
+                    className="w-full rounded-xl border border-[var(--ws-line)] bg-[var(--ws-raised)] px-3 py-1.5 font-mono text-[11.5px] text-[var(--ws-ink)] focus:border-violet-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  {MODEL_PRESETS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setModelDraft(m)}
+                      className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] cursor-pointer ${
+                        modelDraft === m
+                          ? 'border-violet-500 bg-violet-600/15 font-semibold text-violet-700 dark:text-violet-300'
+                          : 'border-[var(--ws-line)] bg-[var(--ws-raised)] text-[var(--ws-ink-mute)] hover:border-violet-400'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
                   onClick={handleSaveConfig}
                   className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-violet-600 px-4 text-[12px] font-semibold text-white hover:bg-violet-700 cursor-pointer"
                 >
                   {savedToast ? <Check className="size-3.5" /> : null}
-                  {savedToast ? '已保存' : '保存密钥'}
+                  {savedToast ? '已保存' : '保存配置'}
                 </button>
               </div>
             </div>

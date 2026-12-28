@@ -40,6 +40,7 @@ interface Props {
   onSetAnswerValue: (qid: string, slot: number, val: string | number) => void;
   onSelectAndRevealChoice: (qid: string, origIdx: number) => void;
   onReveal: (qid: string, skip?: boolean, autoGradeBlank?: boolean) => void;
+  onBatchCheckAnswered: () => { checked: number; passed: number; failed: number; subjectiveOpened: number };
   onSelfGrade: (qid: string, grade: 0 | 1) => void;
   onToggleGuessed: (qid: string) => void;
   onSubmitExam: () => void;
@@ -63,6 +64,7 @@ export function PracticeView({
   onSetAnswerValue,
   onSelectAndRevealChoice,
   onReveal,
+  onBatchCheckAnswered,
   onSelfGrade,
   onToggleGuessed,
   onSubmitExam,
@@ -79,11 +81,12 @@ export function PracticeView({
   const [instantCheck, setInstantCheck] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(INSTANT_CHECK_KEY);
-      return saved === null ? true : saved === '1';
+      return saved === '1';
     } catch {
-      return true;
+      return false;
     }
   });
+  const [batchBanner, setBatchBanner] = useState<string | null>(null);
   const blankRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const toggleInstantCheck = () => {
@@ -115,6 +118,10 @@ export function PracticeView({
     setPageStart(Math.floor(run.pos / 30) * 30);
     blankRefs.current = [];
   }, [run.pos, run.key]);
+
+  useEffect(() => {
+    setBatchBanner(null);
+  }, [run.key]);
 
   // Reset active exam timer when switching to a different exam run
   useEffect(() => {
@@ -216,7 +223,35 @@ export function PracticeView({
   const doneCount = locked
     ? run.list.filter((id) => isItemReady(data.quiz[id], run)).length
     : Object.keys(run.g).length;
+  const pendingAnsweredCount = !run.exam
+    ? run.list.filter((id) => {
+        if (run.g[id] !== undefined) return false;
+        const item = data.quiz[id];
+        if (!item) return false;
+        const v = run.vals[id] || [];
+        const hasAny =
+          item.t === 0
+            ? v[0] !== undefined && v[0] !== null && v[0] !== ''
+            : v.some((x) => String(x ?? '').trim().length > 0);
+        if (!hasAny) return false;
+        if (item.t >= 2 && run.open[id]) return false;
+        return true;
+      }).length
+    : 0;
   const passCount = Object.values(run.g).filter((v) => v === 1).length;
+
+  const handleBatchCheck = () => {
+    const res = onBatchCheckAnswered();
+    if (res.checked === 0) {
+      setBatchBanner('本页暂时没有尚未核对的已作答题目（先选/填几道题后再点一键核对即可）。');
+      return;
+    }
+    const parts: string[] = [];
+    if (res.passed > 0) parts.push(`通过 ${res.passed} 题`);
+    if (res.failed > 0) parts.push(`待复练 ${res.failed} 题`);
+    if (res.subjectiveOpened > 0) parts.push(`已展开 ${res.subjectiveOpened} 道主观题参考答案`);
+    setBatchBanner(`⚡ 已一键核对本组 ${res.checked} 道已做题：${parts.join('，')}。`);
+  };
   const showScore = run.exam && !isDiagnostic;
   const pts = runPoints(run, data.quiz);
   const hint = data.hints[qid];
@@ -260,26 +295,39 @@ export function PracticeView({
               ? '交卷前隐藏全部答案。选择题可按 1–4 快捷选择，编程题可在右侧编译器实测后一键回填。'
               : run.exam
                 ? '选择题已自动严格判分，其余题请对照参考要点逐题自评。'
-                : instantCheck
-                  ? '⚡ 一键核对已开启：选择题点选项即出答案；填空回车自动比对；点「AI 讲题」可让 DeepSeek 逐题精讲。'
-                  : '快捷键：1–4 / A–D 选选项 · Enter 核对/下一题 · ← / → 切换题目。'}
+                : '先连续做题，做完随时点上方「⚡ 一键核对全部已做」批量判分；也可开启「点选即判」或点「AI 讲题」。'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {!run.exam && (
-            <button
-              type="button"
-              onClick={toggleInstantCheck}
-              title="开启后：选择题点一下选项直接出结果与答案；填空题一键智能比对"
-              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-semibold transition-colors cursor-pointer ${
-                instantCheck
-                  ? 'border-violet-500/45 bg-violet-600/12 text-violet-700 dark:text-violet-300'
-                  : 'border-[var(--ws-line)] bg-[var(--ws-surface)] text-[var(--ws-ink-mute)] hover:bg-[var(--ws-tint)]'
-              }`}
-            >
-              <Zap className="size-3.5" /> 一键核对：{instantCheck ? '开' : '关'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleBatchCheck}
+                title="一次性核对本组中所有已填写/已选选项的题目，无需逐题点核对"
+                className={`inline-flex h-8 items-center gap-1 rounded-lg px-3 text-[12px] font-semibold transition-colors cursor-pointer ${
+                  pendingAnsweredCount > 0
+                    ? 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
+                    : 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                }`}
+              >
+                <Zap className="size-3.5" />
+                一键核对已做{pendingAnsweredCount > 0 ? ` (${pendingAnsweredCount})` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={toggleInstantCheck}
+                title="开启后：选择题点一下选项直接出结果与答案；关闭则可先做多题再点一键核对"
+                className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-medium transition-colors cursor-pointer ${
+                  instantCheck
+                    ? 'border-violet-500/45 bg-violet-600/12 text-violet-700 dark:text-violet-300'
+                    : 'border-[var(--ws-line)] bg-[var(--ws-surface)] text-[var(--ws-ink-mute)] hover:bg-[var(--ws-tint)]'
+                }`}
+              >
+                点选即判：{instantCheck ? '开' : '关'}
+              </button>
+            </>
           )}
           {locked && (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/30 bg-violet-600/10 px-3 py-1.5 text-[13px] font-semibold text-violet-700 dark:text-violet-300">
@@ -311,6 +359,19 @@ export function PracticeView({
           </button>
         </div>
       </div>
+
+      {batchBanner && (
+        <div className="no-print mb-4 flex items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-2.5 text-[13px] font-medium text-emerald-800 dark:text-emerald-200">
+          <span>{batchBanner}</span>
+          <button
+            type="button"
+            onClick={() => setBatchBanner(null)}
+            className="shrink-0 text-[12px] underline opacity-80 hover:opacity-100 cursor-pointer"
+          >
+            知道了
+          </button>
+        </div>
+      )}
 
       {/* Main Split: Question Area + Right Sticky Palette */}
       <div
@@ -557,15 +618,15 @@ export function PracticeView({
                         alert('请先选择一个选项，或点击「不会，先看答案」。');
                         return;
                       }
-                      onReveal(qid, false, instantCheck);
+                      onReveal(qid, false, q.t === 1 ? true : instantCheck);
                     }}
                     className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-violet-600 px-5 text-[13.5px] font-semibold text-white shadow-sm hover:bg-violet-700 cursor-pointer"
                   >
                     {q.t === 0 ? (
-                      '核对选择'
-                    ) : q.t === 1 && instantCheck ? (
+                      '核对本题'
+                    ) : q.t === 1 ? (
                       <>
-                        <Zap className="size-4" /> 一键核对
+                        <Zap className="size-4" /> 核对本题
                       </>
                     ) : (
                       '查看参考答案'
@@ -733,8 +794,8 @@ export function PracticeView({
               <button
                 type="button"
                 onClick={() => {
-                  if (!run.exam && q.t === 0 && !seen && isItemReady(q, run)) {
-                    onReveal(qid, false);
+                  if (!run.exam && instantCheck && q.t === 0 && !seen && isItemReady(q, run)) {
+                    onReveal(qid, false, true);
                   }
                   onSetPosition(run.pos + 1);
                 }}
@@ -886,6 +947,16 @@ export function PracticeView({
                 </button>
               </form>
             </div>
+
+            {!locked && pendingAnsweredCount > 0 && (
+              <button
+                type="button"
+                onClick={handleBatchCheck}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-[13px] font-bold text-white shadow-sm hover:bg-emerald-700 cursor-pointer"
+              >
+                <Zap className="size-4" /> 一键核对本组全部已做（{pendingAnsweredCount} 题）
+              </button>
+            )}
 
             {locked && (
               <button

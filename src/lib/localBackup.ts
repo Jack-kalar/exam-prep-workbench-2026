@@ -166,7 +166,7 @@ export async function loadGistConfigFromIdb(): Promise<GistCloudConfig | null> {
 export interface DeepSeekStoredConfig {
   apiKey: string;
   baseUrl: string;
-  model: 'deepseek-chat' | 'deepseek-reasoner';
+  model: string;
 }
 
 export async function saveDeepSeekConfigToIdb(cfg: DeepSeekStoredConfig | null): Promise<boolean> {
@@ -206,7 +206,7 @@ export async function loadDeepSeekConfigFromIdb(): Promise<DeepSeekStoredConfig 
           resolve({
             apiKey: String(val.apiKey).trim(),
             baseUrl: String(val.baseUrl || 'https://api.deepseek.com').trim(),
-            model: val.model === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat',
+            model: String(val.model || 'deepseek-chat').trim() || 'deepseek-chat',
           });
           return;
         }

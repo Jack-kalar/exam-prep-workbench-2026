@@ -406,6 +406,7 @@ export default function App() {
                 onSetAnswerValue={(qid, slot, val) => store.setAnswerValue(activeRun.key, qid, slot, val)}
                 onSelectAndRevealChoice={(qid, origIdx) => store.selectAndRevealChoice(activeRun.key, qid, origIdx)}
                 onReveal={(qid, skip, autoGradeBlank) => store.revealAnswer(activeRun.key, qid, skip, autoGradeBlank)}
+                onBatchCheckAnswered={() => store.batchCheckAnswered(activeRun.key)}
                 onSelfGrade={(qid, g) => store.selfGrade(activeRun.key, qid, g)}
                 onToggleGuessed={(qid) => store.toggleGuessed(activeRun.key, qid)}
                 onSubmitExam={() => store.submitExam(activeRun.key)}
