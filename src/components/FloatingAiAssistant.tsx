@@ -862,7 +862,7 @@ export function FloatingAiAssistant({ open, data, context, onOpenChange }: Props
       )}
 
       {/* Context-Aware Quick Prompt Chips */}
-      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--ws-line-soft)] px-3.5 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[var(--ws-line-soft)] px-3.5 py-2">
         {quickPrompts.map((item) => (
           <button
             key={item.label}
