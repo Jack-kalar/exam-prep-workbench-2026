@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Bot,
   CheckCircle2,
   Clock,
   Code2,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   Terminal,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import type { ExamData, LabDefinition, PracticeRun } from '../types';
 import {
@@ -36,15 +38,19 @@ interface Props {
   onRestart: () => void;
   onSetPosition: (pos: number) => void;
   onSetAnswerValue: (qid: string, slot: number, val: string | number) => void;
-  onReveal: (qid: string, skip?: boolean) => void;
+  onSelectAndRevealChoice: (qid: string, origIdx: number) => void;
+  onReveal: (qid: string, skip?: boolean, autoGradeBlank?: boolean) => void;
   onSelfGrade: (qid: string, grade: 0 | 1) => void;
   onToggleGuessed: (qid: string) => void;
   onSubmitExam: () => void;
   onOpenSectionDrawer: (sectionKey: string) => void;
+  onOpenAiTutor: () => void;
   onOpenSplitLab: (labId: string) => void;
   onStartAnotherRun: (key: string) => void;
   onGoRetry: () => void;
 }
+
+const INSTANT_CHECK_KEY = 'exam-workbench-instant-check-v1';
 
 export function PracticeView({
   data,
@@ -55,11 +61,13 @@ export function PracticeView({
   onRestart,
   onSetPosition,
   onSetAnswerValue,
+  onSelectAndRevealChoice,
   onReveal,
   onSelfGrade,
   onToggleGuessed,
   onSubmitExam,
   onOpenSectionDrawer,
+  onOpenAiTutor,
   onOpenSplitLab,
   onStartAnotherRun,
   onGoRetry,
@@ -68,7 +76,27 @@ export function PracticeView({
   const [pageStart, setPageStart] = useState(() => Math.floor(run.pos / 30) * 30);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [timerPaused, setTimerPaused] = useState(false);
+  const [instantCheck, setInstantCheck] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(INSTANT_CHECK_KEY);
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
   const blankRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  const toggleInstantCheck = () => {
+    setInstantCheck((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(INSTANT_CHECK_KEY, next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
 
   const isDiagnostic = run.key === 'start';
   const locked = run.exam && !run.sub;
@@ -134,7 +162,11 @@ export function PracticeView({
         if (disp !== undefined) {
           e.preventDefault();
           const order = run.order[qid] || [0, 1, 2, 3];
-          onSetAnswerValue(qid, 0, order[disp]);
+          if (!run.exam && instantCheck) {
+            onSelectAndRevealChoice(qid, order[disp]);
+          } else {
+            onSetAnswerValue(qid, 0, order[disp]);
+          }
           return;
         }
       }
@@ -142,7 +174,7 @@ export function PracticeView({
         e.preventDefault();
         if (!seen) {
           if (q.t === 0 && !isItemReady(q, run)) return;
-          onReveal(qid, false);
+          onReveal(qid, false, instantCheck);
         } else if (run.pos < run.list.length - 1) {
           onSetPosition(run.pos + 1);
         }
@@ -150,7 +182,7 @@ export function PracticeView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [q, qid, run, seen, onReveal, onSetAnswerValue, onSetPosition]);
+  }, [q, qid, run, seen, instantCheck, onReveal, onSelectAndRevealChoice, onSetAnswerValue, onSetPosition]);
 
   if (!q) return null;
 
@@ -228,11 +260,27 @@ export function PracticeView({
               ? '交卷前隐藏全部答案。选择题可按 1–4 快捷选择，编程题可在右侧编译器实测后一键回填。'
               : run.exam
                 ? '选择题已自动严格判分，其余题请对照参考要点逐题自评。'
-                : '快捷键：1–4 / A–D 选选项 · Enter 核对/下一题 · ← / → 切换题目。'}
+                : instantCheck
+                  ? '⚡ 一键核对已开启：选择题点选项即出答案；填空回车自动比对；点「AI 讲题」可让 DeepSeek 逐题精讲。'
+                  : '快捷键：1–4 / A–D 选选项 · Enter 核对/下一题 · ← / → 切换题目。'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {!run.exam && (
+            <button
+              type="button"
+              onClick={toggleInstantCheck}
+              title="开启后：选择题点一下选项直接出结果与答案；填空题一键智能比对"
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[12px] font-semibold transition-colors cursor-pointer ${
+                instantCheck
+                  ? 'border-violet-500/45 bg-violet-600/12 text-violet-700 dark:text-violet-300'
+                  : 'border-[var(--ws-line)] bg-[var(--ws-surface)] text-[var(--ws-ink-mute)] hover:bg-[var(--ws-tint)]'
+              }`}
+            >
+              <Zap className="size-3.5" /> 一键核对：{instantCheck ? '开' : '关'}
+            </button>
+          )}
           {locked && (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/30 bg-violet-600/10 px-3 py-1.5 text-[13px] font-semibold text-violet-700 dark:text-violet-300">
               <Clock className="size-4" />
@@ -337,19 +385,28 @@ export function PracticeView({
                 )}
               </div>
 
-              {grade !== undefined && (
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${
-                    run.guessed[qid]
-                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                      : grade === 1
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                  }`}
+              <div className="flex items-center gap-2">
+                {grade !== undefined && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${
+                      run.guessed[qid]
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : grade === 1
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    {run.guessed[qid] ? '猜对 · 待复练' : grade === 1 ? '通过' : '待复练'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenAiTutor}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-violet-500/35 bg-violet-600/10 px-2.5 text-[12px] font-semibold text-violet-700 transition-colors hover:bg-violet-600/20 dark:text-violet-300 cursor-pointer"
                 >
-                  {run.guessed[qid] ? '猜对 · 待复练' : grade === 1 ? '通过' : '待复练'}
-                </span>
-              )}
+                  <Bot className="size-3.5" /> AI 讲题
+                </button>
+              </div>
             </div>
 
             {relatedLab && (
@@ -398,7 +455,13 @@ export function PracticeView({
                         key={origIdx}
                         type="button"
                         disabled={seen}
-                        onClick={() => onSetAnswerValue(qid, 0, origIdx)}
+                        onClick={() => {
+                          if (!run.exam && instantCheck) {
+                            onSelectAndRevealChoice(qid, origIdx);
+                          } else {
+                            onSetAnswerValue(qid, 0, origIdx);
+                          }
+                        }}
                         className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-[14.5px] transition-all ${
                           !seen && !selected
                             ? 'border-[var(--ws-line)] bg-[var(--ws-raised)] hover:border-violet-400/60 hover:bg-violet-500/[0.04] cursor-pointer'
@@ -454,7 +517,7 @@ export function PracticeView({
                             if (slot < (q.nb || 1) - 1) {
                               blankRefs.current[slot + 1]?.focus();
                             } else if (!run.exam) {
-                              onReveal(qid, false);
+                              onReveal(qid, false, instantCheck);
                             }
                           }
                         }}
@@ -486,27 +549,40 @@ export function PracticeView({
 
             {!seen && !run.exam && (
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (q.t === 0 && !isItemReady(q, run)) {
-                      alert('请先选择一个选项，或点击「不会，先看答案」。');
-                      return;
-                    }
-                    onReveal(qid, false);
-                  }}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-violet-600 px-5 text-[13.5px] font-semibold text-white shadow-sm hover:bg-violet-700 cursor-pointer"
-                >
-                  {q.t === 0 ? '核对选择' : '查看参考答案'}
-                </button>
+                {!(q.t === 0 && instantCheck) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (q.t === 0 && !isItemReady(q, run)) {
+                        alert('请先选择一个选项，或点击「不会，先看答案」。');
+                        return;
+                      }
+                      onReveal(qid, false, instantCheck);
+                    }}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-violet-600 px-5 text-[13.5px] font-semibold text-white shadow-sm hover:bg-violet-700 cursor-pointer"
+                  >
+                    {q.t === 0 ? (
+                      '核对选择'
+                    ) : q.t === 1 && instantCheck ? (
+                      <>
+                        <Zap className="size-4" /> 一键核对
+                      </>
+                    ) : (
+                      '查看参考答案'
+                    )}
+                  </button>
+                )}
                 {q.t === 0 && (
                   <button
                     type="button"
-                    onClick={() => onReveal(qid, true)}
-                    className="inline-flex h-10 items-center rounded-xl px-3.5 text-[13px] font-medium text-[var(--ws-ink-mute)] hover:bg-[var(--ws-tint)] hover:text-[var(--ws-ink)] cursor-pointer"
+                    onClick={() => onReveal(qid, true, false)}
+                    className="inline-flex h-10 items-center rounded-xl border border-[var(--ws-line)] bg-[var(--ws-surface)] px-3.5 text-[13px] font-medium text-[var(--ws-ink-mute)] hover:bg-[var(--ws-tint)] hover:text-[var(--ws-ink)] cursor-pointer"
                   >
-                    不会，先看答案
+                    不会，直接看答案
                   </button>
+                )}
+                {q.t === 0 && instantCheck && (
+                  <span className="text-[12px] text-[var(--ws-ink-mute)]">点任意选项即自动核对并显示解析</span>
                 )}
               </div>
             )}
@@ -535,6 +611,13 @@ export function PracticeView({
                   </h3>
 
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onOpenAiTutor}
+                      className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-violet-700 cursor-pointer"
+                    >
+                      <Bot className="size-3.5" /> 让 DeepSeek 讲这题
+                    </button>
                     {refs.map((sec) => (
                       <button
                         key={sec}
@@ -607,6 +690,11 @@ export function PracticeView({
                       >
                         <RotateCcw className="size-4" /> 有遗漏，加入待复练
                       </button>
+                      {q.t === 1 && grade !== undefined && instantCheck && (
+                        <span className="text-[11.5px] text-[var(--ws-ink-mute)]">
+                          {grade === 1 ? '⚡ 已一键自动判对（可手动改判）' : '⚡ 与参考答案有差异，语义等价可点左侧改判'}
+                        </span>
+                      )}
                     </>
                   ) : (
                     choiceGood && (

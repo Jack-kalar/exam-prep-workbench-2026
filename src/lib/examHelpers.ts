@@ -35,6 +35,106 @@ export function isChoiceCorrect(q: QuizItem, run: PracticeRun): boolean {
   return val === 'ABCD'.indexOf(q.ans);
 }
 
+function normBlankToken(str: string): string {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/<[^>]+>/g, '')
+    .replace(/[\s\-_/·・.,，。;；:：、'"“”‘’()（）[\]【】《》+]+/g, '')
+    .trim();
+}
+
+function extractBlankAcceptableSet(rawPart: string): string[] {
+  const cleaned = rawPart.replace(/<[^>]+>/g, '').trim();
+  const candidates = new Set<string>();
+  const add = (s: string) => {
+    const n = normBlankToken(s);
+    if (n) candidates.add(n);
+  };
+  add(cleaned);
+  // Handle parenthetical aliases like "向量（Vector）" or "Model Context Protocol（模型上下文协议）"
+  const withoutParen = cleaned.replace(/[（(][^）)]*[）)]/g, ' ').trim();
+  add(withoutParen);
+  const parenMatches = cleaned.match(/[（(]([^）)]+)[）)]/g);
+  if (parenMatches) {
+    for (const m of parenMatches) {
+      add(m.slice(1, -1));
+    }
+  }
+  // Handle bilingual comma aliases like "Model Context Protocol，模型上下文协议" or "Workflow / Chain"
+  for (const sub of cleaned.split(/[,，/／]/)) {
+    add(sub);
+  }
+  return [...candidates];
+}
+
+/**
+ * Tolerant blank-answer matcher for 1-click fill-in-the-blank auto-grading.
+ * Handles Chinese/English aliases (e.g. "向量" vs "Vector"), case, whitespace,
+ * and unordered multi-blank sets (e.g. "数据污染" / "越狱" swapped).
+ */
+export function isBlankAnswerMatch(
+  userVals: (string | number)[],
+  rawAnsHtml: string,
+  blankCount: number,
+): boolean {
+  const needed = Math.max(1, blankCount || 1);
+  const plainAns = String(rawAnsHtml || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .trim();
+
+  let parts: string[] = [plainAns];
+  if (needed > 1) {
+    const bySemi = plainAns.split(/[；;\n]+/).map((s) => s.trim()).filter(Boolean);
+    if (bySemi.length === needed) {
+      parts = bySemi;
+    } else {
+      const byPause = plainAns.split(/[；;、\n]+/).map((s) => s.trim()).filter(Boolean);
+      if (byPause.length === needed) {
+        parts = byPause;
+      } else {
+        const byAll = plainAns.split(/[；;、,，\n]+/).map((s) => s.trim()).filter(Boolean);
+        if (byAll.length === needed) parts = byAll;
+      }
+    }
+  }
+
+  const userNorms = Array.from({ length: needed }, (_, i) => normBlankToken(String(userVals[i] ?? '')));
+  if (userNorms.some((u) => !u)) return false;
+
+  if (parts.length !== needed) {
+    // Fallback: compare concatenated answer
+    return normBlankToken(userNorms.join('')) === normBlankToken(plainAns);
+  }
+
+  const expectedSets = parts.map(extractBlankAcceptableSet);
+
+  // 1. Exact slot-by-slot match
+  if (userNorms.every((u, i) => expectedSets[i].includes(u))) {
+    return true;
+  }
+
+  // 2. Order-insensitive bipartite match (e.g. user wrote "数据污染" then "越狱")
+  if (needed <= 6) {
+    const used = new Array<boolean>(needed).fill(false);
+    const dfs = (idx: number): boolean => {
+      if (idx === needed) return true;
+      for (let j = 0; j < needed; j++) {
+        if (!used[j] && expectedSets[j].includes(userNorms[idx])) {
+          used[j] = true;
+          if (dfs(idx + 1)) return true;
+          used[j] = false;
+        }
+      }
+      return false;
+    };
+    if (dfs(0)) return true;
+  }
+
+  return false;
+}
+
 export function isItemReady(q: QuizItem, run: PracticeRun): boolean {
   const arr = run.vals[q.id];
   if (!arr) return false;

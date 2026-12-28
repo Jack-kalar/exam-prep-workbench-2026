@@ -6,6 +6,7 @@ const IDB_VERSION = 1;
 const IDB_STORE = 'state';
 const IDB_PROGRESS_KEY = 'progress-v1';
 const IDB_GIST_CONFIG_KEY = 'gist-config-v1';
+const IDB_DEEPSEEK_CONFIG_KEY = 'deepseek-config-v1';
 
 export interface StorageEnvironmentInfo {
   localStorageOk: boolean;
@@ -147,6 +148,66 @@ export async function loadGistConfigFromIdb(): Promise<GistCloudConfig | null> {
         const val = req.result as Partial<GistCloudConfig> | undefined;
         if (val?.token && val?.gistId) {
           resolve({ provider: 'github', token: String(val.token).trim(), gistId: String(val.gistId).trim() });
+          return;
+        }
+        resolve(null);
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+export interface DeepSeekStoredConfig {
+  apiKey: string;
+  baseUrl: string;
+  model: 'deepseek-chat' | 'deepseek-reasoner';
+}
+
+export async function saveDeepSeekConfigToIdb(cfg: DeepSeekStoredConfig | null): Promise<boolean> {
+  const db = await openDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      if (cfg && cfg.apiKey) tx.objectStore(IDB_STORE).put(cfg, IDB_DEEPSEEK_CONFIG_KEY);
+      else tx.objectStore(IDB_STORE).delete(IDB_DEEPSEEK_CONFIG_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve(true);
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    } catch {
+      db.close();
+      resolve(false);
+    }
+  });
+}
+
+export async function loadDeepSeekConfigFromIdb(): Promise<DeepSeekStoredConfig | null> {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(IDB_DEEPSEEK_CONFIG_KEY);
+      req.onsuccess = () => {
+        db.close();
+        const val = req.result as Partial<DeepSeekStoredConfig> | undefined;
+        if (val?.apiKey) {
+          resolve({
+            apiKey: String(val.apiKey).trim(),
+            baseUrl: String(val.baseUrl || 'https://api.deepseek.com').trim(),
+            model: val.model === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat',
+          });
           return;
         }
         resolve(null);

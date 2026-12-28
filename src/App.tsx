@@ -18,6 +18,7 @@ import { PracticeView } from './components/PracticeView';
 import { PythonLabPanel } from './components/PythonLabPanel';
 import { GitLabPanel } from './components/GitLabPanel';
 import { NoteDrawer } from './components/NoteDrawer';
+import { AiTutorDrawer } from './components/AiTutorDrawer';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { SyncModal } from './components/SyncModal';
 
@@ -50,8 +51,9 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const skipNextMainScrollTopRef = useRef<boolean>(false);
 
-  // Slide-over lecture drawer, Ctrl+K search, and Cloud Sync modal
+  // Slide-over lecture drawer, DeepSeek AI tutor drawer, Ctrl+K search, and Cloud Sync modal
   const [drawerSection, setDrawerSection] = useState<string | null>(null);
+  const [aiTutorOpen, setAiTutorOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [syncModalOpen, setSyncModalOpen] = useState<boolean>(false);
 
@@ -402,11 +404,13 @@ export default function App() {
                 onRestart={() => handleStartRun(activeRun.key, true)}
                 onSetPosition={(pos) => store.setPosition(activeRun.key, pos)}
                 onSetAnswerValue={(qid, slot, val) => store.setAnswerValue(activeRun.key, qid, slot, val)}
-                onReveal={(qid, skip) => store.revealAnswer(activeRun.key, qid, skip)}
+                onSelectAndRevealChoice={(qid, origIdx) => store.selectAndRevealChoice(activeRun.key, qid, origIdx)}
+                onReveal={(qid, skip, autoGradeBlank) => store.revealAnswer(activeRun.key, qid, skip, autoGradeBlank)}
                 onSelfGrade={(qid, g) => store.selfGrade(activeRun.key, qid, g)}
                 onToggleGuessed={(qid) => store.toggleGuessed(activeRun.key, qid)}
                 onSubmitExam={() => store.submitExam(activeRun.key)}
                 onOpenSectionDrawer={(sec) => setDrawerSection(sec)}
+                onOpenAiTutor={() => setAiTutorOpen(true)}
                 onOpenSplitLab={handleOpenSplitLab}
                 onStartAnotherRun={(key) => handleStartRun(key)}
                 onGoRetry={() => setActiveView('retry')}
@@ -533,6 +537,15 @@ export default function App() {
         onSendCodeToLab={handleSendNoteCodeToLab}
         onStartRun={(key) => handleStartRun(key)}
         onGoPlan={() => setActiveView('plan')}
+      />
+
+      {/* Per-Question DeepSeek AI Tutor Drawer */}
+      <AiTutorDrawer
+        open={aiTutorOpen}
+        data={EXAM_DATA}
+        question={currentPracticeQ}
+        run={activeRun ?? null}
+        onClose={() => setAiTutorOpen(false)}
       />
 
       {/* Ctrl+K Quick Search Palette */}

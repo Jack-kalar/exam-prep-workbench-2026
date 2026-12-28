@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExamData, PracticeRun, ProgressState } from '../types';
-import { isChoiceCorrect, questionTitle, shuffle, TYPE_NAMES } from '../lib/examHelpers';
+import { isBlankAnswerMatch, isChoiceCorrect, questionTitle, shuffle, TYPE_NAMES } from '../lib/examHelpers';
 import {
   computeProgressWeight,
   detectStorageEnvironment,
@@ -584,13 +584,45 @@ export function useExamStore(data: ExamData) {
     [updateRun],
   );
 
+  const selectAndRevealChoice = useCallback(
+    (runKey: string, qid: string, origIdx: number) => {
+      const q = data.quiz[qid];
+      if (!q || q.t !== 0) return;
+      updateRun(runKey, (run, hist) => {
+        const nextVals = { ...run.vals, [qid]: [origIdx] };
+        const nextOpen = { ...run.open, [qid]: true };
+        const ok = origIdx === 'ABCD'.indexOf(q.ans);
+        const grade: 0 | 1 = ok ? 1 : 0;
+        const nextG = { ...run.g, [qid]: grade };
+        const nextHist = { ...hist, [qid]: run.guessed[qid] ? 0 : grade };
+        return {
+          run: { ...run, vals: nextVals, open: nextOpen, g: nextG },
+          hist: nextHist,
+        };
+      });
+    },
+    [data.quiz, updateRun],
+  );
+
   const revealAnswer = useCallback(
-    (runKey: string, qid: string, skip = false) => {
+    (runKey: string, qid: string, skip = false, autoGradeBlank = false) => {
       const q = data.quiz[qid];
       if (!q) return;
       updateRun(runKey, (run, hist) => {
         const nextOpen = { ...run.open, [qid]: true };
         if (q.t !== 0) {
+          if (q.t === 1 && autoGradeBlank && !skip) {
+            const vals = run.vals[qid] || [];
+            const hasTyped = vals.some((v) => String(v ?? '').trim().length > 0);
+            if (hasTyped) {
+              const matched = isBlankAnswerMatch(vals, q.ans, q.nb || 1);
+              const grade: 0 | 1 = matched ? 1 : 0;
+              return {
+                run: { ...run, open: nextOpen, g: { ...run.g, [qid]: grade } },
+                hist: { ...hist, [qid]: grade },
+              };
+            }
+          }
           return { run: { ...run, open: nextOpen } };
         }
         const ok = isChoiceCorrect(q, run);
@@ -741,6 +773,7 @@ export function useExamStore(data: ExamData) {
     pushToCloud: () => pushToCloud(syncIdRef.current, progressRef.current),
     openRun,
     setAnswerValue,
+    selectAndRevealChoice,
     revealAnswer,
     selfGrade,
     toggleGuessed,
