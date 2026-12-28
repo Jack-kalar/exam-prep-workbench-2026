@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import rawExamData from './data/exam-data.json';
 import type { ExamData, LabDefinition, ViewId } from './types';
 import { useExamStore } from './store/useExamStore';
-import { getTodayDayIndex, questionTitle } from './lib/examHelpers';
+import { getTodayDayIndex, questionTitle, TYPE_NAMES } from './lib/examHelpers';
+import { stripHtmlToText, type AssistantPageContext } from './lib/deepseekClient';
 import { detectRuntimeHealth, getBundledLabs, type RuntimeHealth } from './lib/runtimeClient';
 import { WorkspaceRail } from './components/WorkspaceRail';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -18,7 +19,7 @@ import { PracticeView } from './components/PracticeView';
 import { PythonLabPanel } from './components/PythonLabPanel';
 import { GitLabPanel } from './components/GitLabPanel';
 import { NoteDrawer } from './components/NoteDrawer';
-import { AiTutorDrawer } from './components/AiTutorDrawer';
+import { FloatingAiAssistant } from './components/FloatingAiAssistant';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { SyncModal } from './components/SyncModal';
 
@@ -230,6 +231,90 @@ export default function App() {
   const retryCount = Object.keys(store.progress.hist).filter((id) => store.progress.hist[id] === 0 && EXAM_DATA.quiz[id]).length;
   const checkedOrigCount = Object.keys(EXAM_DATA.quiz).filter((id) => !id.startsWith('V') && store.progress.hist[id] !== undefined).length;
   const labsPassedCount = labs.filter((l) => store.progress.labsPassed[l.id]).length;
+
+  const assistantContext = useMemo<AssistantPageContext>(() => {
+    const stats = {
+      checkedOrig: checkedOrigCount,
+      totalOrig: 260,
+      retryCount,
+      labsPassed: labsPassedCount,
+      totalLabs: labs.length,
+    };
+
+    if (activeView === 'practice' && currentPracticeQ && activeRun) {
+      const hideTitle = Boolean(activeRun.exam && !activeRun.sub);
+      const rawStem =
+        currentPracticeQ.t === 4 && currentPracticeQ.question
+          ? stripHtmlToText(currentPracticeQ.question)
+          : currentPracticeQ.q;
+      return {
+        view: 'practice',
+        contextKey: currentPracticeQ.id,
+        badgeTitle: hideTitle ? `${TYPE_NAMES[currentPracticeQ.t]}题` : questionTitle(currentPracticeQ),
+        summaryText: rawStem.replace(/\s+/g, ' ').slice(0, 80),
+        question: currentPracticeQ,
+        run: activeRun,
+        stats,
+      };
+    }
+
+    if (activeView === 'labs' && activeLab) {
+      const draft =
+        store.progress.codeDrafts[`${activeLab.id}:blank`] ||
+        store.progress.codeDrafts[`${activeLab.id}:guided`] ||
+        store.progress.codeDrafts[`${activeLab.id}:reference`] ||
+        '';
+      return {
+        view: 'labs',
+        contextKey: `lab:${activeLab.id}`,
+        badgeTitle: activeLab.shortTitle,
+        summaryText: activeLab.summary,
+        lab: activeLab,
+        labCodeDraft: draft,
+        stats,
+      };
+    }
+
+    if (activeView === 'notes') {
+      const doc = EXAM_DATA.docs[activeDocIndex] || EXAM_DATA.docs[0];
+      return {
+        view: 'notes',
+        contextKey: `doc:${doc.id}`,
+        badgeTitle: doc.name,
+        summaryText: doc.subtitle,
+        doc,
+        stats,
+      };
+    }
+
+    const viewNames: Record<ViewId, string> = {
+      plan: '备考路线',
+      notes: '讲义精读',
+      labs: '编程实验室',
+      bank: '题库总览',
+      exam: '限时模拟考',
+      retry: '错题本复练',
+      practice: '刷题练习',
+    };
+    return {
+      view: activeView,
+      contextKey: `view:${activeView}`,
+      badgeTitle: viewNames[activeView] || '备考工作台',
+      summaryText: `已核对原题 ${checkedOrigCount}/260 · 待复练 ${retryCount} 题 · 实验通关 ${labsPassedCount}/${labs.length}`,
+      stats,
+    };
+  }, [
+    activeDocIndex,
+    activeLab,
+    activeRun,
+    activeView,
+    checkedOrigCount,
+    currentPracticeQ,
+    labs.length,
+    labsPassedCount,
+    retryCount,
+    store.progress.codeDrafts,
+  ]);
 
   return (
     <div className="ws-canvas flex h-[100dvh] w-screen overflow-hidden">
@@ -540,13 +625,12 @@ export default function App() {
         onGoPlan={() => setActiveView('plan')}
       />
 
-      {/* Per-Question DeepSeek AI Tutor Drawer */}
-      <AiTutorDrawer
+      {/* Global Floating Cartoon AI Study Companion ("小伴") — available on every page */}
+      <FloatingAiAssistant
         open={aiTutorOpen}
         data={EXAM_DATA}
-        question={currentPracticeQ}
-        run={activeRun ?? null}
-        onClose={() => setAiTutorOpen(false)}
+        context={assistantContext}
+        onOpenChange={setAiTutorOpen}
       />
 
       {/* Ctrl+K Quick Search Palette */}

@@ -1,4 +1,4 @@
-import type { ExamData, PracticeRun, QuizItem } from '../types';
+import type { ExamData, LabDefinition, MarkdownDoc, PracticeRun, QuizItem, ViewId } from '../types';
 import { extractMarkdownSection, isChoiceCorrect, questionTitle, TYPE_NAMES } from './examHelpers';
 import {
   loadDeepSeekConfigFromIdb,
@@ -184,6 +184,67 @@ export function buildQuestionTutorSystemPrompt(
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+export interface AssistantPageContext {
+  view: ViewId;
+  contextKey: string;
+  badgeTitle: string;
+  summaryText: string;
+  question?: QuizItem | null;
+  run?: PracticeRun | null;
+  doc?: MarkdownDoc | null;
+  lab?: LabDefinition | null;
+  labCodeDraft?: string;
+  stats: {
+    checkedOrig: number;
+    totalOrig: number;
+    retryCount: number;
+    labsPassed: number;
+    totalLabs: number;
+  };
+}
+
+export function buildContextSystemPrompt(data: ExamData, ctx: AssistantPageContext): string {
+  if (ctx.view === 'practice' && ctx.question && ctx.run) {
+    const hideAnswer = Boolean(ctx.run.exam && !ctx.run.sub);
+    return buildQuestionTutorSystemPrompt(data, ctx.question, ctx.run, hideAnswer);
+  }
+
+  const baseRules = [
+    '你是“项目实训（软件工程 + AI Agent）”专属卡通学习小助手「小伴」，陪伴学生在 2026-12-30 前学完 260 道原题与 9 个实验、冲刺 2027-01-07 期末满分。',
+    '回答风格：清晰精炼、通俗易懂、结构化排版（适合手机与电脑阅读），严格遵守本课程题库与讲义口径（特别注意老师 12/28 最新调整：软件填 15=流程、软件填 26=整合、软件填 30=奖惩、Agent 填 43=提示注入/越狱/数据污染/敏感信息泄露）。',
+    `学生当前总进度：已核对原题 ${ctx.stats.checkedOrig}/${ctx.stats.totalOrig}，待复练 ${ctx.stats.retryCount} 题，实验通关 ${ctx.stats.labsPassed}/${ctx.stats.totalLabs}。`,
+  ];
+
+  if (ctx.view === 'notes' && ctx.doc) {
+    return [
+      ...baseRules,
+      '',
+      `【当前页面：讲义精读】《${ctx.doc.name}》（${ctx.doc.subtitle}）`,
+      `【讲义节选】\n${ctx.doc.markdown.slice(0, 2200)}`,
+    ].join('\n');
+  }
+
+  if (ctx.view === 'labs' && ctx.lab) {
+    return [
+      ...baseRules,
+      '',
+      `【当前页面：编程实验室】${ctx.lab.title}（${ctx.lab.badge}）`,
+      `实验目标：${ctx.lab.summary}`,
+      `得分要点：\n${ctx.lab.checklist.map((c, i) => `${i + 1}. ${c}`).join('\n')}`,
+      ctx.labCodeDraft ? `\n【学生当前编辑器代码草稿】\n\`\`\`python\n${ctx.labCodeDraft.slice(0, 1800)}\n\`\`\`` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  return [
+    ...baseRules,
+    '',
+    `【当前页面】${ctx.badgeTitle}（${ctx.summaryText}）`,
+    '请结合软件开发过程（需求/三层架构/Git/敏捷 Scrum/项目管理十大领域与五过程）以及 AI Agent（ReAct/RAG/RAGAS/MCP/Skills/LangChain/LangGraph/200K 上下文/安全护栏）课程考纲解答学生提问。',
+  ].join('\n');
 }
 
 export async function streamDeepSeekChat(params: {
