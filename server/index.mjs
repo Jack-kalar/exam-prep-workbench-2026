@@ -413,6 +413,69 @@ function serveStatic(req, res, urlPath) {
   fs.createReadStream(filePath).pipe(res);
 }
 
+const progressBackupPath = path.join(projectRoot, 'data', 'progress.backup.json');
+
+function readDiskProgress() {
+  for (const p of [progressPath, progressBackupPath]) {
+    if (!fs.existsSync(p)) continue;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch {
+      /* try next */
+    }
+  }
+  return null;
+}
+
+function progressWeightDisk(p) {
+  if (!p || typeof p !== 'object') return 0;
+  let runScore = 0;
+  for (const r of Object.values(p.runs || {})) {
+    if (!r || typeof r !== 'object') continue;
+    runScore += 1 + Object.keys(r.g || {}).length * 4 + Object.keys(r.vals || {}).length * 2;
+  }
+  return (
+    Object.keys(p.hist || {}).length * 5 +
+    Object.keys(p.labsPassed || {}).length * 8 +
+    Object.keys(p.codeDrafts || {}).length * 2 +
+    runScore
+  );
+}
+
+function mergeDiskProgress(existing, incoming) {
+  if (!existing) return incoming;
+  const mergedRuns = { ...(existing.runs || {}) };
+  for (const [k, incRun] of Object.entries(incoming.runs || {})) {
+    const prevRun = mergedRuns[k];
+    const prevScore = prevRun ? Object.keys(prevRun.g || {}).length * 4 + Object.keys(prevRun.vals || {}).length * 2 : -1;
+    const incScore = incRun ? Object.keys(incRun.g || {}).length * 4 + Object.keys(incRun.vals || {}).length * 2 : -1;
+    if (!prevRun || incScore >= prevScore) mergedRuns[k] = incRun;
+  }
+  return {
+    hist: { ...(existing.hist || {}), ...(incoming.hist || {}) },
+    runs: mergedRuns,
+    last: incoming.last || existing.last || '',
+    labsPassed: { ...(existing.labsPassed || {}), ...(incoming.labsPassed || {}) },
+    codeDrafts: { ...(existing.codeDrafts || {}), ...(incoming.codeDrafts || {}) },
+    updatedAt: Date.now(),
+  };
+}
+
+function writeDiskProgress(payload) {
+  fs.mkdirSync(path.dirname(progressPath), { recursive: true });
+  const existing = readDiskProgress();
+  const merged = mergeDiskProgress(existing, payload);
+  const jsonText = JSON.stringify(merged, null, 2);
+  const tmp = `${progressPath}.tmp`;
+  fs.writeFileSync(tmp, jsonText, 'utf8');
+  fs.renameSync(tmp, progressPath);
+  if (progressWeightDisk(merged) >= progressWeightDisk(existing)) {
+    fs.writeFileSync(progressBackupPath, jsonText, 'utf8');
+  }
+  return merged;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
 
@@ -462,23 +525,21 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && url.pathname === '/api/progress') {
-      const sid = sanitizeSessionId(url.searchParams.get('syncId') || 'default');
-      const targetFile = sid === 'default' ? progressPath : path.join(projectRoot, 'data', `progress_${sid}.json`);
-      const fileToRead = fs.existsSync(targetFile) ? targetFile : progressPath;
-      if (!fs.existsSync(fileToRead)) {
+      const data = readDiskProgress();
+      if (!data) {
         return sendJson(res, 200, { exists: false, data: null });
       }
-      const data = JSON.parse(fs.readFileSync(fileToRead, 'utf8'));
       return sendJson(res, 200, { exists: true, data });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/progress') {
       const body = await readBody(req);
-      const sid = sanitizeSessionId(url.searchParams.get('syncId') || 'default');
-      const targetFile = sid === 'default' ? progressPath : path.join(projectRoot, 'data', `progress_${sid}.json`);
-      fs.mkdirSync(path.dirname(targetFile), { recursive: true });
-      fs.writeFileSync(targetFile, JSON.stringify(body, null, 2), 'utf8');
-      return sendJson(res, 200, { ok: true, syncId: sid, savedAt: new Date().toISOString() });
+      const saved = writeDiskProgress(body);
+      return sendJson(res, 200, {
+        ok: true,
+        histCount: Object.keys(saved.hist || {}).length,
+        savedAt: new Date().toISOString(),
+      });
     }
 
     serveStatic(req, res, url.pathname);
