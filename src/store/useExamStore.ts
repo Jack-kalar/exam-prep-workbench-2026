@@ -7,6 +7,7 @@ import {
   loadGistConfigFromIdb,
   loadProgressFromIdb,
   mergeProgressStates,
+  reconcileProgressState,
   saveGistConfigToIdb,
   saveProgressToIdb,
 } from '../lib/localBackup';
@@ -22,6 +23,7 @@ import {
 } from '../lib/gistSync';
 
 const STORAGE_KEY = 'exam-workbench-2026-12-21-v1';
+const BACKUP_STORAGE_KEY = 'exam-workbench-2026-12-21-v1-backup';
 const SYNC_ID_KEY = 'exam-workbench-sync-id-v1';
 
 const EMPTY_PROGRESS: ProgressState = {
@@ -76,18 +78,48 @@ function resolveInitialGistConfig(): { config: GistCloudConfig | null; fromHash:
   }
 }
 
-function loadLocal(): ProgressState {
+function parseProgressRaw(raw: string | null): ProgressState | null {
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_PROGRESS;
     const parsed = JSON.parse(raw) as Partial<ProgressState>;
-    return {
+    if (!parsed || typeof parsed !== 'object') return null;
+    return reconcileProgressState({
       hist: parsed.hist || {},
       runs: parsed.runs || {},
       last: parsed.last || '',
       labsPassed: parsed.labsPassed || {},
       codeDrafts: parsed.codeDrafts || {},
-    };
+    });
+  } catch {
+    return null;
+  }
+}
+
+function loadLocal(): ProgressState {
+  try {
+    const primary = parseProgressRaw(localStorage.getItem(STORAGE_KEY));
+    const backup = parseProgressRaw(localStorage.getItem(BACKUP_STORAGE_KEY));
+    if (primary && backup) {
+      const merged = mergeProgressStates(backup, primary);
+      if (computeProgressWeight(merged) > computeProgressWeight(primary)) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        } catch {
+          /* ignore */
+        }
+      }
+      return merged;
+    }
+    if (primary) return primary;
+    if (backup) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(backup));
+      } catch {
+        /* ignore */
+      }
+      return backup;
+    }
+    return EMPTY_PROGRESS;
   } catch {
     return EMPTY_PROGRESS;
   }
@@ -95,7 +127,16 @@ function loadLocal(): ProgressState {
 
 function saveLocalSync(next: ProgressState): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    const serialized = JSON.stringify(next);
+    localStorage.setItem(STORAGE_KEY, serialized);
+    // High-water-mark backup mirror: never overwrite a richer backup with an empty/lighter state
+    const nextWeight = computeProgressWeight(next);
+    if (nextWeight > 0) {
+      const existingBackup = parseProgressRaw(localStorage.getItem(BACKUP_STORAGE_KEY));
+      if (!existingBackup || nextWeight >= computeProgressWeight(existingBackup)) {
+        localStorage.setItem(BACKUP_STORAGE_KEY, serialized);
+      }
+    }
     return true;
   } catch {
     return false;
@@ -279,7 +320,8 @@ export function useExamStore(data: ExamData) {
       const remoteWeight = computeProgressWeight(cleanRemote);
 
       if (forceOverwrite) {
-        const nextState = localWeight > 0 && !gistConfigRef.current ? cleanRemote : mergeProgressStates(local, cleanRemote);
+        // Always merge so pulling from cloud can never erase richer local progress
+        const nextState = mergeProgressStates(local, cleanRemote);
         progressRef.current = nextState;
         setProgress(nextState);
         saveLocalSync(nextState);
@@ -783,6 +825,27 @@ export function useExamStore(data: ExamData) {
     [updateProgress],
   );
 
+  const markTypePassed = useCallback(
+    (questionType: number): number => {
+      const ids = Object.keys(data.quiz).filter((id) => data.quiz[id].t === questionType);
+      if (!ids.length) return 0;
+      let added = 0;
+      updateProgress((prev) => {
+        const nextHist: Record<string, 0 | 1> = { ...prev.hist };
+        for (const id of ids) {
+          if (nextHist[id] === undefined) added += 1;
+          if (nextHist[id] !== 1) nextHist[id] = 1;
+        }
+        return {
+          ...prev,
+          hist: nextHist,
+        };
+      });
+      return added;
+    },
+    [data.quiz, updateProgress],
+  );
+
   const exportProgressJson = useCallback(() => {
     const blob = new Blob([JSON.stringify(progressRef.current, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -851,6 +914,7 @@ export function useExamStore(data: ExamData) {
     setPosition,
     markLabPassed,
     saveCodeDraft,
+    markTypePassed,
     encodeProgressCode,
     exportProgressJson,
     importProgressJson,

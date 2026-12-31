@@ -33,6 +33,7 @@ interface Props {
   data: ExamData;
   labs: LabDefinition[];
   run: PracticeRun;
+  hist: Record<string, 0 | 1>;
   splitOpen: boolean;
   onBack: () => void;
   onRestart: () => void;
@@ -57,6 +58,7 @@ export function PracticeView({
   data,
   labs,
   run,
+  hist,
   splitOpen,
   onBack,
   onRestart,
@@ -209,7 +211,10 @@ export function PracticeView({
     if (run.g[id] === 1) return 'yes';
     if (run.g[id] === 0) return 'no';
     if (locked) return isItemReady(data.quiz[id], run) ? 'yes' : '';
-    return isItemReady(data.quiz[id], run) || Boolean(run.open[id]) ? 'review' : '';
+    if (isItemReady(data.quiz[id], run) || Boolean(run.open[id])) return 'review';
+    if (hist[id] === 1) return 'hist-yes';
+    if (hist[id] === 0) return 'hist-no';
+    return '';
   };
 
   const missingPred = (id: string) => (locked ? !isItemReady(data.quiz[id], run) : run.g[id] === undefined);
@@ -417,7 +422,7 @@ export function PracticeView({
                     onClick={onBack}
                     className="rounded-xl border border-emerald-600/30 bg-[var(--ws-raised)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--ws-ink)] cursor-pointer"
                   >
-                    返回日程
+                    返回首页
                   </button>
                 </div>
               </div>
@@ -447,7 +452,7 @@ export function PracticeView({
               </div>
 
               <div className="flex items-center gap-2">
-                {grade !== undefined && (
+                {grade !== undefined ? (
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${
                       run.guessed[qid]
@@ -459,7 +464,18 @@ export function PracticeView({
                   >
                     {run.guessed[qid] ? '猜对 · 待复练' : grade === 1 ? '通过' : '待复练'}
                   </span>
-                )}
+                ) : !locked && hist[qid] !== undefined ? (
+                  <span
+                    title="你在其他练习中已经核对过这道题"
+                    className={`inline-flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-[11px] font-semibold ${
+                      hist[qid] === 1
+                        ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    }`}
+                  >
+                    {hist[qid] === 1 ? '历史已通过' : '历史待复练'}
+                  </span>
+                ) : null}
                 <button
                   type="button"
                   onClick={onOpenAiTutor}
@@ -870,7 +886,7 @@ export function PracticeView({
                     key={id}
                     type="button"
                     onClick={() => onSetPosition(idx)}
-                    title={`第 ${idx + 1} 题 · ${TYPE_NAMES[data.quiz[id].t]}`}
+                    title={`第 ${idx + 1} 题 · ${TYPE_NAMES[data.quiz[id].t]}${st === 'hist-yes' ? '（历史已通过）' : st === 'hist-no' ? '（历史待复练）' : ''}`}
                     className={`grid h-8 place-items-center rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
                       st === 'yes'
                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -878,7 +894,11 @@ export function PracticeView({
                           ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                           : st === 'review'
                             ? 'bg-amber-500/18 text-amber-800 dark:text-amber-300'
-                            : 'bg-[var(--ws-tint)] text-[var(--ws-ink-soft)]'
+                            : st === 'hist-yes'
+                              ? 'border border-dashed border-emerald-500/50 bg-emerald-500/[0.07] text-emerald-700 dark:text-emerald-300'
+                              : st === 'hist-no'
+                                ? 'border border-dashed border-amber-500/50 bg-amber-500/[0.08] text-amber-700 dark:text-amber-300'
+                                : 'bg-[var(--ws-tint)] text-[var(--ws-ink-soft)]'
                     } ${active ? 'ring-2 ring-violet-600 dark:ring-violet-400' : 'hover:ring-1 hover:ring-violet-400/60'}`}
                   >
                     {idx + 1}

@@ -248,6 +248,25 @@ export function computeProgressWeight(p: Partial<ProgressState> | null | undefin
   );
 }
 
+export function reconcileProgressState(p: ProgressState): ProgressState {
+  const nextHist: Record<string, 0 | 1> = { ...(p.hist || {}) };
+  for (const run of Object.values(p.runs || {})) {
+    if (!run || !run.g) continue;
+    for (const [qid, gVal] of Object.entries(run.g)) {
+      if (nextHist[qid] === undefined && (gVal === 0 || gVal === 1)) {
+        nextHist[qid] = run.guessed?.[qid] ? 0 : gVal;
+      }
+    }
+  }
+  return {
+    hist: nextHist,
+    runs: p.runs || {},
+    last: p.last || '',
+    labsPassed: p.labsPassed || {},
+    codeDrafts: p.codeDrafts || {},
+  };
+}
+
 export function mergeProgressStates(base: ProgressState, incoming: ProgressState): ProgressState {
   const mergedRuns: Record<string, PracticeRun> = { ...base.runs };
   for (const [k, incRun] of Object.entries(incoming.runs || {})) {
@@ -256,11 +275,11 @@ export function mergeProgressStates(base: ProgressState, incoming: ProgressState
       mergedRuns[k] = incRun;
     }
   }
-  return {
+  return reconcileProgressState({
     hist: { ...base.hist, ...incoming.hist },
     runs: mergedRuns,
     last: incoming.last || base.last || '',
     labsPassed: { ...base.labsPassed, ...incoming.labsPassed },
     codeDrafts: { ...base.codeDrafts, ...incoming.codeDrafts },
-  };
+  });
 }

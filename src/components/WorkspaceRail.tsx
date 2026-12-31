@@ -17,7 +17,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ExamData, LabDefinition, ProgressState, ViewId } from '../types';
-import { getTodayDayIndex, isRunCompleted } from '../lib/examHelpers';
+import { isRunCompleted } from '../lib/examHelpers';
 
 interface Props {
   data: ExamData;
@@ -54,11 +54,11 @@ export function WorkspaceRail({
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const retryCount = Object.keys(progress.hist).filter((id) => progress.hist[id] === 0 && data.quiz[id]).length;
+  const checkedOrigCount = Object.keys(data.quiz).filter((id) => !id.startsWith('V') && progress.hist[id] !== undefined).length;
   const labsPassedCount = labs.filter((l) => progress.labsPassed[l.id]).length;
-  const todayIdx = getTodayDayIndex(data);
 
   const navItems: { id: ViewId; label: string; icon: typeof CalendarDays; badge?: string | number; warn?: boolean }[] = [
-    { id: 'plan', label: '冲刺日程', icon: CalendarDays, badge: '12/21–30' },
+    { id: 'plan', label: '学习总览', icon: CalendarDays, badge: `${checkedOrigCount}/260` },
     { id: 'labs', label: '编程实验室', icon: Code2, badge: `${labsPassedCount}/${labs.length}` },
     { id: 'notes', label: '讲义精读', icon: BookOpen, badge: data.docs.length },
     { id: 'bank', label: '题库检索', icon: Layers, badge: 290 },
@@ -167,41 +167,32 @@ export function WorkspaceRail({
         <div className="flex-1 overflow-y-auto border-t border-[var(--ws-line-soft)] px-2.5 py-3">
           <div className="mb-2 flex items-center justify-between px-1.5">
             <span className="text-[11px] font-semibold tracking-wider text-[var(--ws-ink-mute)] uppercase">
-              十日学习顺序（12/21–30）
+              10 单元学习顺序
             </span>
           </div>
           <div className="flex flex-col gap-0.5">
             {data.days.slice(0, 10).map((day) => {
               const run = progress.runs[`d${day.index}`];
-              const doneCount = run ? Object.keys(run.g).length : 0;
-              const finished = isRunCompleted(run);
-              const isToday = day.index === todayIdx;
+              const runDone = run ? Object.keys(run.g).length : 0;
+              const histDone = day.list.filter((id) => progress.hist[id] !== undefined).length;
+              const doneCount = Math.max(runDone, histDone);
+              const finished = isRunCompleted(run) || (day.list.length > 0 && histDone === day.list.length);
               return (
                 <button
                   key={day.index}
                   type="button"
                   onClick={() => onJumpToDay(day.index)}
-                  className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer ${
-                    isToday
-                      ? 'bg-violet-600/10 text-violet-700 dark:bg-violet-400/15 dark:text-violet-200 font-semibold'
-                      : 'text-[var(--ws-ink-soft)] hover:bg-[var(--ws-tint)] hover:text-[var(--ws-ink)]'
-                  }`}
+                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-[var(--ws-ink-soft)] transition-colors hover:bg-[var(--ws-tint)] hover:text-[var(--ws-ink)] cursor-pointer"
                 >
                   {finished ? (
                     <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
                   ) : (
-                    <span
-                      className={`grid size-3.5 shrink-0 place-items-center rounded-full text-[9px] font-bold ${
-                        isToday
-                          ? 'bg-violet-600 text-white'
-                          : 'border border-[var(--ws-line)] text-[var(--ws-ink-mute)]'
-                      }`}
-                    >
+                    <span className="grid size-3.5 shrink-0 place-items-center rounded-full border border-[var(--ws-line)] text-[9px] font-bold text-[var(--ws-ink-mute)]">
                       {day.index + 1}
                     </span>
                   )}
                   <span className="truncate flex-1">
-                    <span className="mr-1 opacity-70">{day.dateLabel.replace(' / ', '/')}</span>
+                    <span className="mr-1 opacity-70">第{day.index + 1}单元</span>
                     {day.modules.slice(0, 2).join('+')}
                   </span>
                   {day.labs.length > 0 && (

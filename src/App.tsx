@@ -3,7 +3,7 @@ import { Maximize2, Minimize2, X } from 'lucide-react';
 import rawExamData from './data/exam-data.json';
 import type { ExamData, LabDefinition, ViewId } from './types';
 import { useExamStore } from './store/useExamStore';
-import { getTodayDayIndex, questionTitle, TYPE_NAMES } from './lib/examHelpers';
+import { questionTitle, TYPE_NAMES } from './lib/examHelpers';
 import { stripHtmlToText, type AssistantPageContext } from './lib/deepseekClient';
 import { detectRuntimeHealth, getBundledLabs, type RuntimeHealth } from './lib/runtimeClient';
 import { WorkspaceRail } from './components/WorkspaceRail';
@@ -25,6 +25,15 @@ import { SyncModal } from './components/SyncModal';
 
 const EXAM_DATA = rawExamData as unknown as ExamData;
 const BUNDLED_LABS = getBundledLabs();
+const PLAN_PHASE_KEY = 'exam-workbench-plan-phase-v1';
+
+function loadSavedPlanPhase(): 0 | 1 {
+  try {
+    return localStorage.getItem(PLAN_PHASE_KEY) === '1' ? 1 : 0;
+  } catch {
+    return 0;
+  }
+}
 
 export default function App() {
   const store = useExamStore(EXAM_DATA);
@@ -32,7 +41,15 @@ export default function App() {
   const [previousView, setPreviousView] = useState<ViewId>('plan');
   const [activeRunKey, setActiveRunKey] = useState<string>('');
   const [activeDocIndex, setActiveDocIndex] = useState<number>(0);
-  const [planPhase, setPlanPhase] = useState<0 | 1>(() => (getTodayDayIndex(EXAM_DATA) >= 10 ? 1 : 0));
+  const [planPhase, setPlanPhase] = useState<0 | 1>(loadSavedPlanPhase);
+  const handleChangePlanPhase = useCallback((nextPhase: 0 | 1) => {
+    setPlanPhase(nextPhase);
+    try {
+      localStorage.setItem(PLAN_PHASE_KEY, String(nextPhase));
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const [highlightDay, setHighlightDay] = useState<number | null>(null);
   const [railCollapsed, setRailCollapsed] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
@@ -191,16 +208,19 @@ export default function App() {
     [activeLabId, openSplitDrawer],
   );
 
-  const handleJumpToDay = useCallback((dayIndex: number) => {
-    skipNextMainScrollTopRef.current = true;
-    setPlanPhase(dayIndex < 10 ? 0 : 1);
-    setActiveView('plan');
-    setHighlightDay(dayIndex);
-    setMobileMenuOpen(false);
-    window.setTimeout(() => {
-      document.getElementById(`day-${dayIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 80);
-  }, []);
+  const handleJumpToDay = useCallback(
+    (dayIndex: number) => {
+      skipNextMainScrollTopRef.current = true;
+      handleChangePlanPhase(dayIndex < 10 ? 0 : 1);
+      setActiveView('plan');
+      setHighlightDay(dayIndex);
+      setMobileMenuOpen(false);
+      window.setTimeout(() => {
+        document.getElementById(`day-${dayIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 80);
+    },
+    [handleChangePlanPhase],
+  );
 
   const activeLab = labs.find((l) => l.id === activeLabId) || labs[0];
 
@@ -404,7 +424,7 @@ export default function App() {
                 storageEnv={store.storageEnv}
                 phase={planPhase}
                 highlightDay={highlightDay}
-                onChangePhase={setPlanPhase}
+                onChangePhase={handleChangePlanPhase}
                 onStartRun={handleStartRun}
                 onOpenNoteDoc={(idx) => {
                   setActiveDocIndex(idx);
@@ -484,6 +504,7 @@ export default function App() {
                 data={EXAM_DATA}
                 labs={labs}
                 run={activeRun}
+                hist={store.progress.hist}
                 splitOpen={splitOpen}
                 onBack={() => setActiveView(previousView === 'practice' ? 'plan' : previousView)}
                 onRestart={() => handleStartRun(activeRun.key, true)}
@@ -667,6 +688,7 @@ export default function App() {
         onPull={store.pullFromCloud}
         onPush={store.pushToCloud}
         onGetProgressCode={store.encodeProgressCode}
+        onMarkChoicesPassed={() => store.markTypePassed(0)}
         onExport={store.exportProgressJson}
         onImport={store.importProgressJson}
       />

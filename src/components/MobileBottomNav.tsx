@@ -9,7 +9,7 @@ interface Props {
 
 export function MobileBottomNav({ activeView, retryCount, onSelectView }: Props) {
   const items: { id: ViewId; label: string; icon: typeof CalendarDays; badge?: number }[] = [
-    { id: 'plan', label: '日程', icon: CalendarDays },
+    { id: 'plan', label: '学习', icon: CalendarDays },
     { id: 'labs', label: '实验', icon: Code2 },
     { id: 'notes', label: '讲义', icon: BookOpen },
     { id: 'bank', label: '题库', icon: Layers },

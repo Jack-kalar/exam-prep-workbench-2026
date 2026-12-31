@@ -16,7 +16,7 @@ interface Props {
 }
 
 const VIEW_LABELS: Record<ViewId, string> = {
-  plan: '十日冲刺日程',
+  plan: '学习总览',
   labs: '编程实验室',
   notes: '讲义精读',
   bank: '题库检索',
@@ -37,7 +37,6 @@ export function TopBar({
   onOpenSearch,
   onOpenSync,
 }: Props) {
-  const toSprintEnd = daysUntil(data.meta.sprintEndDate);
   const toExam = daysUntil(data.meta.examDate);
 
   const syncText =
@@ -81,11 +80,7 @@ export function TopBar({
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <div className="hidden xl:flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--ws-line)] bg-[var(--ws-surface)] px-3 py-1 text-[11.5px] text-[var(--ws-ink-mute)]">
           <span>
-            距 12/30 学完还剩 <strong className="text-violet-600 dark:text-violet-300">{Math.max(0, toSprintEnd + 1)}</strong> 天
-          </span>
-          <span className="opacity-30">|</span>
-          <span>
-            距 1/7 考试 <strong className="text-[var(--ws-ink)]">{Math.max(0, toExam)}</strong> 天
+            距 1/7 正式考试 <strong className="text-violet-600 dark:text-violet-300">{Math.max(0, toExam)}</strong> 天
           </span>
         </div>
 

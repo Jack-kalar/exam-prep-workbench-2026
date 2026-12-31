@@ -86,16 +86,31 @@ export function BankView({ data, progress, onStartRun, onOpenSectionDrawer, onOp
 
         <div className="flex flex-wrap items-center gap-2">
           {TYPE_NAMES.map((name, t) => {
-            const count = allIds.filter((id) => data.quiz[id].t === t).length;
+            const ids = allIds.filter((id) => data.quiz[id].t === t);
+            const done = ids.filter((id) => progress.hist[id] !== undefined).length;
+            const allDone = ids.length > 0 && done === ids.length;
             return (
               <button
                 key={name}
                 type="button"
                 onClick={() => onStartRun(`t${t}`)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--ws-line)] bg-[var(--ws-raised)] px-3.5 text-[13px] font-medium text-[var(--ws-ink-soft)] hover:border-violet-400/60 hover:text-violet-700 dark:hover:text-violet-300 cursor-pointer"
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-medium transition-colors cursor-pointer ${
+                  allDone
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                    : 'border-[var(--ws-line)] bg-[var(--ws-raised)] text-[var(--ws-ink-soft)] hover:border-violet-400/60 hover:text-violet-700 dark:hover:text-violet-300'
+                }`}
               >
                 {name}专项
-                <span className="rounded-md bg-[var(--ws-tint)] px-1.5 py-0.5 text-[11px] text-[var(--ws-ink-mute)]">{count}</span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                    allDone
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-[var(--ws-tint)] text-[var(--ws-ink-mute)]'
+                  }`}
+                >
+                  {done}/{ids.length}
+                  {allDone ? ' ✓' : ''}
+                </span>
               </button>
             );
           })}

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import type { DayPlan, ExamData, LabDefinition, ProgressState } from '../types';
 import type { StorageEnvironmentInfo } from '../lib/localBackup';
-import { daysUntil, getTodayDayIndex, isItemReady, isRunCompleted, runPoints } from '../lib/examHelpers';
+import { daysUntil, isItemReady, isRunCompleted, runPoints, TYPE_NAMES } from '../lib/examHelpers';
 
 interface Props {
   data: ExamData;
@@ -48,8 +48,6 @@ export function PlanView({
   onGoBank,
 }: Props) {
   const [hideStorageWarn, setHideStorageWarn] = useState(false);
-  const todayIdx = getTodayDayIndex(data);
-  const clampedToday = Math.max(0, Math.min(todayIdx, data.days.length - 1));
 
   const origIds = Object.keys(data.quiz).filter((id) => !id.startsWith('V'));
   const varIds = Object.keys(data.quiz).filter((id) => id.startsWith('V'));
@@ -60,13 +58,16 @@ export function PlanView({
   const labsPassed = labs.filter((l) => progress.labsPassed[l.id]).length;
   const pct = Number(((checkedOrig / origIds.length) * 100).toFixed(1));
 
-  const startRun = progress.runs.start;
-  const startAnswered = startRun ? startRun.list.filter((id) => isItemReady(data.quiz[id], startRun)).length : 0;
   const lastKey = progress.last;
   const lastRun = lastKey ? progress.runs[lastKey] : undefined;
   const lastAnswered = lastRun ? lastRun.list.filter((id) => isItemReady(data.quiz[id], lastRun)).length : 0;
   const lastGraded = lastRun ? Object.keys(lastRun.g).length : 0;
   const hasUnfinishedLast = Boolean(lastRun && lastKey !== 'start' && !isRunCompleted(lastRun));
+
+  const stage1Days = data.days.filter((d) => d.phase === 0);
+  const nextIncompleteUnit =
+    stage1Days.find((d) => d.list.some((id) => progress.hist[id] === undefined)) || stage1Days[0];
+  const unseenOrigCount = origIds.length - checkedOrig;
 
   const primaryAction = hasUnfinishedLast
     ? {
@@ -76,61 +77,76 @@ export function PlanView({
           lastAnswered > lastGraded ? `（另有 ${lastAnswered - lastGraded} 题已录入答案）` : ''
         }`,
       }
-    : !startRun || !isRunCompleted(startRun)
+    : unseenOrigCount > 0 && nextIncompleteUnit
       ? {
-          key: 'start',
-          label: startRun ? '继续 15 分钟摸底' : '先试 10 题摸底',
-          desc:
-            startRun && startAnswered > 0
-              ? `15 分钟摸底自测已录入 ${startAnswered} / ${startRun.list.length} 题，点此继续作答并在最后一题交卷评分。`
-              : '15 分钟快速摸底，识别选择、填空、简答薄弱环节，再按十日计划高效推进。',
+          key: `d${nextIncompleteUnit.index}`,
+          label: checkedOrig > 0 ? `继续第 ${nextIncompleteUnit.index + 1} 单元` : '开始第 1 单元学习',
+          desc: `还有 ${unseenOrigCount} 道原题未核对 · 固定按你的真实进度推进，绝不随日期自动跳转。`,
         }
-      : { key: `d${clampedToday}`, label: `开始今日（Day ${clampedToday + 1}）练习`, desc: data.days[clampedToday].goal };
+      : retryCount > 0
+        ? {
+            key: 'retry',
+            label: `清零待复练错题 (${retryCount})`,
+            desc: '全部 260 道原题已核对过一轮，集中攻克待复练错题即可冲刺高分。',
+          }
+        : {
+            key: 'd11',
+            label: '开始全真模拟卷',
+            desc: '全部原题与错题已通关，直接做 100 分全真模拟卷检验闭卷水平。',
+          };
 
   const visibleDays = data.days.filter((d) => d.phase === phase);
   const labsById = new Map(labs.map((l) => [l.id, l]));
-  const toSprintEnd = daysUntil(data.meta.sprintEndDate);
+  const toExam = daysUntil(data.meta.examDate);
+
+  const typeSummaries = TYPE_NAMES.map((name, t) => {
+    const ids = Object.keys(data.quiz).filter((id) => data.quiz[id].t === t);
+    const done = ids.filter((id) => progress.hist[id] !== undefined).length;
+    const passed = ids.filter((id) => progress.hist[id] === 1).length;
+    return { t, name, total: ids.length, done, passed };
+  });
 
   const renderDayCard = (day: DayPlan) => {
     const run = progress.runs[`d${day.index}`];
     const vRun = progress.runs[`v${day.index}`];
     const done = run ? Object.keys(run.g).length : 0;
     const answered = run ? run.list.filter((id) => isItemReady(data.quiz[id], run)).length : 0;
-    const completed = isRunCompleted(run);
-    const isToday = day.index === todayIdx;
+    const histDone = day.list.filter((id) => progress.hist[id] !== undefined).length;
+    const completed = isRunCompleted(run) || (!day.exam && day.list.length > 0 && histDone === day.list.length);
     const isHighlighted = highlightDay === day.index;
-    const pctDay = Math.round((Math.max(done, answered) / Math.max(1, day.list.length)) * 100);
+    const effectiveDone = day.exam ? done : Math.max(done, histDone);
+    const pctDay = Math.round((Math.max(effectiveDone, answered) / Math.max(1, day.list.length)) * 100);
 
     const statusText =
-      completed && day.exam
+      isRunCompleted(run) && day.exam
         ? `严格自测 ${runPoints(run!, data.quiz)} / 100 分`
         : run?.exam && !run.sub
           ? `${answered} / ${run.list.length} 已录入`
-          : answered > done
-            ? `${done} / ${day.list.length} 已核对 · ${answered} 题已作答`
-            : `${done} / ${day.list.length} 已核对`;
+          : !day.exam && histDone > done
+            ? `累计已核对 ${histDone} / ${day.list.length}${done > 0 ? `（本组 ${done}）` : ''}`
+            : answered > done
+              ? `${done} / ${day.list.length} 已核对 · ${answered} 题已作答`
+              : `${done} / ${day.list.length} 已核对`;
 
     return (
       <section
         key={day.index}
         id={`day-${day.index}`}
         className={`group rounded-2xl border p-4 sm:p-5 transition-all ${
-          isToday || isHighlighted
+          isHighlighted
             ? 'border-violet-500/45 bg-violet-500/[0.045] shadow-[0_0_0_1px_rgba(124,58,237,0.12)] dark:bg-violet-500/[0.07]'
             : 'border-[var(--ws-line)] bg-[var(--ws-surface)] hover:border-violet-400/35'
         }`}
       >
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          {/* Left: Date + Content */}
+          {/* Left: Unit Index + Subtle Reference Date */}
           <div className="flex min-w-0 flex-1 items-start gap-4">
-            <div className="w-[74px] shrink-0 border-r border-[var(--ws-line)] pr-3 text-left">
-              <div className="text-[17px] font-bold tracking-tight text-[var(--ws-ink)]">{day.dateLabel}</div>
-              <div
-                className={`mt-0.5 text-[11.5px] font-semibold ${
-                  isToday ? 'text-violet-600 dark:text-violet-300' : 'text-[var(--ws-ink-mute)]'
-                }`}
-              >
-                {isToday ? '今天 · Day ' + (day.index + 1) : `Day ${day.index + 1} ${day.weekday}`}
+            <div className="w-[78px] shrink-0 border-r border-[var(--ws-line)] pr-3 text-left">
+              <div className="text-[15.5px] font-bold tracking-tight text-[var(--ws-ink)]">
+                {day.phase === 0 ? `第 ${day.index + 1} 单元` : day.exam ? '全真模拟' : `复习 ${day.index - 9}`}
+              </div>
+              <div className="mt-0.5 text-[11px] font-medium text-[var(--ws-ink-mute)]">
+                参考 {day.dateLabel.replace(/\s+/g, '')}
               </div>
             </div>
 
@@ -194,7 +210,7 @@ export function PlanView({
                 </span>
               </div>
 
-              {done > 0 && (
+              {(effectiveDone > 0 || answered > 0) && (
                 <div className="mt-2.5 h-1.5 w-full max-w-[260px] overflow-hidden rounded-full bg-[var(--ws-tint)]">
                   <div
                     className={`h-full rounded-full transition-all ${completed ? 'bg-emerald-500' : 'bg-violet-500'}`}
@@ -288,7 +304,7 @@ export function PlanView({
             <div>
               <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11.5px] font-medium text-violet-100 backdrop-blur-sm">
                 <Sparkles className="size-3.5 text-violet-300" />
-                <span>2026.12.21 – 12.30 十日通关全部内容 · 2027.01.07 下午目标 100 分</span>
+                <span>260 道原题 + 30 变式 + 9 编程实验 · 固定进度永不随日期跳转</span>
               </div>
               <h1 className="mt-3.5 text-[24px] sm:text-[28px] font-bold tracking-tight leading-snug">
                 项目实训 · 备考与代码实战工作台
@@ -382,11 +398,11 @@ export function PlanView({
                 <span className="ml-1 text-[14px] font-normal text-[var(--ws-ink-mute)]">/ 260</span>
               </div>
               <div className="mt-1.5 text-[12px] text-[var(--ws-ink-mute)]">
-                已核对原题（12/30 前目标 100%）
+                累计已核对原题（跨所有练习永久累计）
               </div>
               <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-violet-600/10 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
                 <Flame className="size-3" />
-                距 12/30 首轮节点还有 {Math.max(0, toSprintEnd + 1)} 天
+                距 1/7 正式考试还有 {Math.max(0, toExam)} 天
               </div>
             </div>
           </div>
@@ -418,14 +434,76 @@ export function PlanView({
         </aside>
       </div>
 
-      {/* Phase Switcher & Daily Plan Header */}
+      {/* Pinned Permanent Question-Type Progress Bar (Never jumps with calendar date) */}
+      <section className="ws-card rounded-2xl p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[15.5px] font-bold text-[var(--ws-ink)]">按题型刷题进度（永久固定）</h2>
+            <p className="text-[12px] text-[var(--ws-ink-mute)]">
+              所有已做过的选择、填空、简答、综合题均全局累计，点击任意题型即可继续或回看：
+            </p>
+          </div>
+          {unseenOrigCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onStartRun('new', true)}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-violet-600 px-3 text-[12px] font-semibold text-white hover:bg-violet-700 cursor-pointer"
+            >
+              <Play className="size-3 fill-current" /> 只刷剩余未做原题 ({unseenOrigCount})
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {typeSummaries.map((item) => {
+            const pctType = Math.round((item.done / Math.max(1, item.total)) * 100);
+            const allDone = item.total > 0 && item.done === item.total;
+            return (
+              <button
+                key={item.t}
+                type="button"
+                onClick={() => onStartRun(`t${item.t}`)}
+                className={`flex flex-col justify-between rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                  allDone
+                    ? 'border-emerald-500/40 bg-emerald-500/[0.08] hover:border-emerald-500/60'
+                    : 'border-[var(--ws-line)] bg-[var(--ws-raised)] hover:border-violet-400/60'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[13px] font-bold text-[var(--ws-ink)]">{item.name}题</span>
+                  {allDone ? (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="size-2.5" /> 刷完
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-semibold text-violet-600 dark:text-violet-300">{pctType}%</span>
+                  )}
+                </div>
+                <div className="mt-2 flex items-baseline justify-between text-[12px] text-[var(--ws-ink-mute)]">
+                  <span className="font-semibold text-[var(--ws-ink)] tabular-nums">
+                    {item.done} / {item.total}
+                  </span>
+                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400">通过 {item.passed}</span>
+                </div>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--ws-tint)]">
+                  <div
+                    className={`h-full rounded-full transition-all ${allDone ? 'bg-emerald-500' : 'bg-violet-500'}`}
+                    style={{ width: `${pctType}%` }}
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Phase Switcher & Unit Plan Header (User-Controlled, Never Auto-Switches by Date) */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-[18px] font-bold text-[var(--ws-ink)]">按学习顺序推进</h2>
+          <h2 className="text-[18px] font-bold text-[var(--ws-ink)]">按单元顺序系统推进</h2>
           <p className="text-[12.5px] text-[var(--ws-ink-mute)]">
             {phase === 0
-              ? '12 月 21 日 – 12 月 30 日：10 天覆盖 100% 全部 260 原题 + 30 变式 + 9 个编程与终端实操实验'
-              : '12 月 31 日 – 1 月 6 日：二轮分科强化、错题清零、编程闭卷盲写与 3 套 100 分全真模拟卷'}
+              ? '第一轮 · 10 单元完整覆盖全部 260 原题 + 30 变式 + 9 个编程与终端实验（固定停留，不会因日期自动切走）'
+              : '第二轮 · 分科强化、错题清零、编程闭卷盲写与 3 套 100 分全真模拟卷'}
           </p>
         </div>
 
@@ -439,7 +517,7 @@ export function PlanView({
                 : 'text-[var(--ws-ink-mute)] hover:text-[var(--ws-ink)]'
             }`}
           >
-            第一阶段 · 12/21–12/30（10天学完）
+            第一轮 · 10 单元全量学习
           </button>
           <button
             type="button"
@@ -450,7 +528,7 @@ export function PlanView({
                 : 'text-[var(--ws-ink-mute)] hover:text-[var(--ws-ink)]'
             }`}
           >
-            第二阶段 · 12/31–01/06（复习模拟）
+            第二轮 · 专题复习与模拟卷
           </button>
         </div>
       </div>

@@ -37,6 +37,7 @@ interface Props {
   onPull: () => Promise<{ ok: boolean; found: boolean; applied: boolean }>;
   onPush: () => Promise<boolean>;
   onGetProgressCode: () => string;
+  onMarkChoicesPassed: () => number;
   onExport: () => void;
   onImport: (jsonText: string) => void;
 }
@@ -63,6 +64,7 @@ export function SyncModal({
   onPull,
   onPush,
   onGetProgressCode,
+  onMarkChoicesPassed,
   onExport,
   onImport,
 }: Props) {
@@ -487,6 +489,26 @@ export function SyncModal({
                     }}
                   />
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ws-line-soft)] pt-2.5 text-[12px]">
+                <span className="text-[var(--ws-ink-mute)]">换设备/清缓存补录进度：</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        '将全部 103 道选择题补标为「已通过」？（不会覆盖你已有的其他题目记录，后续仍可随时回看或重刷）',
+                      )
+                    ) {
+                      onMarkChoicesPassed();
+                      setMessage({ text: '已补标全部 103 道选择题为已通过，并自动保存！' });
+                    }
+                  }}
+                  className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
+                >
+                  一键补标 103 选择题已完成
+                </button>
               </div>
             </div>
           </details>
