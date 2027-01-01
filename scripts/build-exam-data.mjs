@@ -388,6 +388,22 @@ const markdownDocs = [
     file: '04 编程实战与编译器实验指南.md',
     markdown: fs.readFileSync(path.join(contentDir, '04 编程实战与编译器实验指南.md'), 'utf8'),
   },
+  {
+    id: 'notes5',
+    code: '05',
+    name: '考前必背速记（按题型分）',
+    subtitle: '只背题目考的：103 选择 + 104 填空原词 + 44 简答采分点 + 9 综合大题模板（含 12/28 修正）',
+    file: '05 考前必背速记（按题型分：选择-填空-简答-其他）.md',
+    markdown: fs.readFileSync(path.join(contentDir, '05 考前必背速记（按题型分：选择-填空-简答-其他）.md'), 'utf8'),
+  },
+  {
+    id: 'notes6',
+    code: '06',
+    name: '考前必背速记（按内容分）',
+    subtitle: '按知识模块精简背诵：上篇软件开发 S1–S6 + 下篇 Agent 入门 A1–A10（选填简综一次打通）',
+    file: '06 考前必背速记（按内容分：软件开发+Agent）.md',
+    markdown: fs.readFileSync(path.join(contentDir, '06 考前必背速记（按内容分：软件开发+Agent）.md'), 'utf8'),
+  },
 ];
 
 // Question -> related interactive lab mapping (so Quiz view can open the right compiler side-by-side!)
