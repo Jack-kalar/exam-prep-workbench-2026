@@ -41,6 +41,22 @@ legacy.quiz.AF43.ans = '<p>越狱、数据污染</p>\n';
 legacy.hints.AF43 =
   '【老师 12/28 新调整重点】题干已补全末尾“和敏感信息泄露”，中间两空仍填“越狱、数据污染”（对应 Agent 简 5 四类安全威胁）。';
 
+// 1c. Sync official 6-row table under Z3 (4) 验收指标 recovered from live Feishu Wiki (2027-01-02)
+const z3TableHtml =
+  '<table><thead><tr><th>指标</th><th>目标值</th><th>说明</th></tr></thead><tbody>' +
+  '<tr><td>Context Recall</td><td>≥0.85</td><td>标准答案信息被召回</td></tr>' +
+  '<tr><td>Context Precision</td><td>≥0.75</td><td>检索结果相关性</td></tr>' +
+  '<tr><td>Faithfulness</td><td>≥0.90</td><td>幻觉控制</td></tr>' +
+  '<tr><td>Answer Relevance</td><td>≥0.85</td><td>答非所问控制</td></tr>' +
+  '<tr><td>人工抽检通过率</td><td>≥90%</td><td>100 题测试集人工评审</td></tr>' +
+  '<tr><td>首字延迟 / P95 时延</td><td>≤2s / ≤8s</td><td>体验指标</td></tr>' +
+  '</tbody></table>\n';
+if (!legacy.quiz.Z3.ans.includes('人工抽检通过率')) {
+  legacy.quiz.Z3.ans = `${legacy.quiz.Z3.ans}${z3TableHtml}`;
+}
+legacy.hints.Z3 =
+  '已同步补全飞书原卷第（4）问完整 6 项官方验收指标表：Context Recall ≥0.85、Context Precision ≥0.75、Faithfulness ≥0.90、Answer Relevance ≥0.85、人工抽检通过率 ≥90%、首字延迟/P95 时延 ≤2s/≤8s。';
+
 const origIds = Object.keys(legacy.quiz).filter((id) => !id.startsWith('V'));
 const varIds = Object.keys(legacy.quiz).filter((id) => id.startsWith('V'));
 
